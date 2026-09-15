@@ -3,3 +3,6 @@ data_cache/
 results/
 __pycache__/
 .ipynb_checkpoints/
+manifests_smoke/
+splits_smoke/
+results_smoke/
