@@ -14,7 +14,7 @@ from src.decode.decoder import decode_stream
 from src.metrics import evaluation as E
 from src.models import train as T
 from src.preprocess.loader import RecordStore
-from src.utils import ROOT, cfg_set, config_hash, result_meta, save_json
+from src.utils import ROOT, cfg_set, config_hash, result_meta, save_json, save_pickle, save_torch
 
 # ------------------------------------------------------------------------------------------ methods
 # network variants: config overrides applied on top of the fold-selected configuration
@@ -247,7 +247,7 @@ class Stores:
         return self.cache[key]
 
 
-def fit_network(cfg, net, stores, train_recs, val_recs=None, seed=0, epochs=None, log=print):
+def fit_network(cfg, net, stores, train_recs, val_recs=None, seed=0, epochs=None, log=print, ckpt_dir=None):
     c = network_cfg(cfg, net)
     pk = peak_key(net)
     tr = stores.get(c, "ltafdb", train_recs, pk)
@@ -255,8 +255,13 @@ def fit_network(cfg, net, stores, train_recs, val_recs=None, seed=0, epochs=None
     if NETWORKS[net].get("_kind") == "rr":
         model = T.train_rr_baseline(tr, seed)
         return model, pd.DataFrame(), 0, c
-    model, hist, best_epoch = T.train_model(c, tr, va, seed=seed, epochs=epochs, log=log)
+    model, hist, best_epoch = T.train_model(c, tr, va, seed=seed, epochs=epochs, log=log, ckpt_dir=ckpt_dir)
     return model, hist, best_epoch, c
+
+
+def _clear(d):
+    import shutil
+    shutil.rmtree(d, ignore_errors=True)
 
 
 def predict(model, net, c, stores, db, records, permute_block_s=None, invalid_frac=None, seed=0):
@@ -288,7 +293,7 @@ def inner_group_search(cfg, split, stores, log=print):
             cands = []
             for v in values:
                 c = cfg_set(stage_cfg, param, v)
-                pooled, npar = _inner_score(c, inner, stores, log)
+                pooled, npar = _inner_score(c, inner, stores, log, split["fold"])
                 cand = {"cfg": c, "pooled": pooled, "n_params": npar, "stage": stage["name"], "param": param, "value": v}
                 logs.append({k: cand[k] for k in ("stage", "param", "value", "n_params")} | pooled)
                 cands.append(cand)
@@ -304,11 +309,16 @@ def inner_group_search(cfg, split, stores, log=print):
     return best_cfg, logs
 
 
-def _inner_score(c, inner, stores, log):
+def _inner_score(c, inner, stores, log, fold):
+    """Score one search candidate. The result is cached on disk (keyed by configuration hash) and its training
+    checkpoints allow resuming, so an interrupted search restarts at the unfinished candidate and epoch."""
+    cache = ROOT / c["paths"]["results"] / "folds" / "search_cache" / f"fold{fold}" / config_hash(c)
+    if (cache / "score.pkl").exists():
+        return pd.read_pickle(cache / "score.pkl")
     rows, npar = [], 0
-    for sp in inner:
+    for i, sp in enumerate(inner):
         model, hist, best_epoch, cc = fit_network(c, "beat_af", stores, sp["train"], sp["val"], seed=c["train"]["seed"],
-                                                  log=lambda *_: None)
+                                                  log=lambda *_: None, ckpt_dir=cache / f"ckpt_inner{i}")
         npar = n_params(model)
         vs = predict(model, "beat_af", cc, stores, "ltafdb", sp["val"])
         Tc = fit_calibration(vs)
@@ -317,7 +327,11 @@ def _inner_score(c, inner, stores, log):
         rows.append(evaluate_streams(calibrate(vs, Tc), best["spec"], ctx))
         del model
         torch.cuda.empty_cache()
-    return E.pooled_metrics(pd.concat(rows)), npar
+    result = (E.pooled_metrics(pd.concat(rows)), npar)
+    save_pickle(result, cache / "score.pkl")
+    for i in range(len(inner)):
+        _clear(cache / f"ckpt_inner{i}")
+    return result
 
 
 # ------------------------------------------------------------------------------------------ outer folds
@@ -336,32 +350,41 @@ def run_outer_fold(cfg, split, net, stores, seed, manifest_hash, log=print, over
     if (d / "done.json").exists() and not overwrite:
         return json.load(open(d / "done.json"))
     sp = split["inner"][0]
-    model, hist, best_epoch, c = fit_network(cfg, net, stores, sp["train"], sp["val"], seed=seed, log=log)
-    hist.to_csv(d / "inner_history.csv", index=False)
-    diag = T.diagnose(hist) if len(hist) else []
-    vs = predict(model, net, c, stores, "ltafdb", sp["val"])
-    Tc = fit_calibration(vs)
-    vs.to_pickle(d / "inner_val_streams.pkl")
-    ctx = EvalContext(stores.get(c, "ltafdb", sp["val"], peak_key(net)), c)
-    specs = {}
-    for method, (mnet, kind) in METHODS.items():
-        if mnet == net:
-            best = tune_decoder(calibrate(vs, Tc), kind, ctx, c)
-            specs[method] = best["spec"]
-    del model
-    torch.cuda.empty_cache()
-    model, hist2, _, c = fit_network(cfg, net, stores, split["train"], None, seed=seed, epochs=max(best_epoch, 1), log=log)
+    c = network_cfg(cfg, net)
+    # phase 1 (resumable): inner fit, calibration and decoder tuning on inner-validation streams
+    if (d / "inner_done.json").exists():
+        inner = json.load(open(d / "inner_done.json"))
+    else:
+        model, hist, best_epoch, c = fit_network(cfg, net, stores, sp["train"], sp["val"], seed=seed, log=log,
+                                                 ckpt_dir=d / "ckpt_inner")
+        hist.to_csv(d / "inner_history.csv", index=False)
+        vs = predict(model, net, c, stores, "ltafdb", sp["val"])
+        Tc = fit_calibration(vs)
+        save_pickle(vs, d / "inner_val_streams.pkl")
+        ctx = EvalContext(stores.get(c, "ltafdb", sp["val"], peak_key(net)), c)
+        specs = {method: tune_decoder(calibrate(vs, Tc), kind, ctx, c)["spec"]
+                 for method, (mnet, kind) in METHODS.items() if mnet == net}
+        inner = {"T_cal": Tc, "best_epoch": best_epoch, "decoder_specs": specs,
+                 "diagnostics": T.diagnose(hist) if len(hist) else []}
+        save_json(inner, d / "inner_done.json")
+        _clear(d / "ckpt_inner")
+        del model
+        torch.cuda.empty_cache()
+    # phase 2 (resumable): refit on all outer-training records, then continuous test streams
+    model, hist2, _, c = fit_network(cfg, net, stores, split["train"], None, seed=seed,
+                                     epochs=max(inner["best_epoch"], 1), log=log, ckpt_dir=d / "ckpt_refit")
     hist2.to_csv(d / "refit_history.csv", index=False)
     ckpt = d / "model.pt"
     if isinstance(model, torch.nn.Module):
-        torch.save({"state_dict": model.state_dict(), "rr_stats": model.rr_stats, "cfg": c}, ckpt)
+        save_torch({"state_dict": model.state_dict(), "rr_stats": model.rr_stats, "cfg": c}, ckpt)
     else:
-        pd.to_pickle(model, ckpt)
+        save_pickle(model, ckpt)
     ts = predict(model, net, c, stores, "ltafdb", split["test"])
-    ts.to_pickle(d / "test_streams.pkl")
-    done = {"net": net, "T_cal": Tc, "best_epoch": best_epoch, "decoder_specs": specs, "diagnostics": diag,
-            "n_params": n_params(model), "cfg": c, "meta": result_meta(c, split["fold"], seed, ckpt, manifest_hash)}
+    save_pickle(ts, d / "test_streams.pkl")
+    done = inner | {"net": net, "n_params": n_params(model), "cfg": c,
+                    "meta": result_meta(c, split["fold"], seed, ckpt, manifest_hash)}
     save_json(done, d / "done.json")
+    _clear(d / "ckpt_refit")
     del model
     torch.cuda.empty_cache()
     return done
@@ -497,17 +520,30 @@ def fit_final_and_evaluate_external(cfg, locked, stores, man, manifest_hash, see
                 continue   # evaluated once already: never recompute
             key = (net, seed)
             if key not in trained:
-                model, hist, _, c = fit_network(locked["config"], net, stores, all_recs, None, seed=seed, epochs=info["epochs"], log=log)
                 ck = out_dir / f"{net}_seed{seed}_model.pt"
-                if isinstance(model, torch.nn.Module):
-                    torch.save({"state_dict": model.state_dict(), "rr_stats": model.rr_stats, "cfg": c}, ck)
+                c = network_cfg(locked["config"], net)
+                if ck.exists() and NETWORKS[net].get("_kind") != "rr":     # trained before an interruption
+                    st = torch.load(ck, map_location=T.DEVICE, weights_only=False)
+                    model = T.BeatAF(st["cfg"], T.RR_DIM).to(T.DEVICE)
+                    model.load_state_dict(st["state_dict"])
+                    model.rr_stats, c = st["rr_stats"], st["cfg"]
+                elif ck.exists():
+                    model = pd.read_pickle(ck)
                 else:
-                    pd.to_pickle(model, ck)
+                    model, hist, _, c = fit_network(locked["config"], net, stores, all_recs, None, seed=seed,
+                                                    epochs=info["epochs"], log=log, ckpt_dir=out_dir / f"{net}_seed{seed}_ckpt")
+                    if isinstance(model, torch.nn.Module):
+                        save_torch({"state_dict": model.state_dict(), "rr_stats": model.rr_stats, "cfg": c}, ck)
+                    else:
+                        save_pickle(model, ck)
+                    _clear(out_dir / f"{net}_seed{seed}_ckpt")
                 trained[key] = (model, c, ck)
             model, c, ck = trained[key]
             for db, recs in ext.items():
+                if Path(str(f).format(db=db)).exists():
+                    continue
                 s = predict(model, net, c, stores, db, recs)
-                s.to_pickle(str(f).format(db=db))
+                save_pickle(s, str(f).format(db=db))
                 save_json(result_meta(c, "final", seed, ck, manifest_hash), str(f).format(db=db).replace(".pkl", "_meta.json"))
     return out_dir
 
