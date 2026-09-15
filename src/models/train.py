@@ -1,6 +1,7 @@
 """Training with per-epoch diagnostics (Sec. 8.5) and causal streaming inference producing PredictionStreams."""
 import copy
 import time
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -12,7 +13,7 @@ from src.losses.joint import joint_loss, state_loss
 from src.models.network import BeatAF
 from src.preprocess import windows as W
 from src.preprocess.loader import BalancedChunkSampler
-from src.utils import set_seed
+from src.utils import save_torch, set_seed
 
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 RR_DIM = 2 * len(W.RR_FEATURES) + 1
@@ -35,9 +36,11 @@ def n_parameters(model):
     return sum(p.numel() for p in model.parameters())
 
 
-def train_model(cfg, store, val_store=None, seed=0, epochs=None, log=print):
+def train_model(cfg, store, val_store=None, seed=0, epochs=None, log=print, ckpt_dir=None):
     """Train on store's records. With val_store: early stopping on validation state loss (inner validation only).
-    Without: train for exactly `epochs` epochs (refit on all outer-training records)."""
+    Without: train for exactly `epochs` epochs (refit on all outer-training records).
+    ckpt_dir: a full training state (model, optimizer, RNGs, history, best weights) is saved after every epoch and
+    training resumes from it after an interruption."""
     tc = cfg["train"]
     set_seed(seed, tc["deterministic"])
     model = BeatAF(cfg, RR_DIM).to(DEVICE)
@@ -45,8 +48,21 @@ def train_model(cfg, store, val_store=None, seed=0, epochs=None, log=print):
     rr_stats = store.fit_rr() if cfg["rr"]["enabled"] else None
     sampler = BalancedChunkSampler(store, cfg["windows"]["K"], seed)
     max_epochs = epochs if epochs is not None else tc["max_epochs"]
-    history, best, best_state, bad = [], np.inf, None, 0
-    for epoch in range(1, max_epochs + 1):
+    history, best, best_state, bad, start = [], np.inf, None, 0, 1
+    state_file = Path(ckpt_dir) / "train_state.pt" if ckpt_dir else None
+    if state_file is not None and state_file.exists():
+        st = torch.load(state_file, map_location=DEVICE, weights_only=False)
+        model.load_state_dict(st["model"])
+        opt.load_state_dict(st["opt"])
+        sampler.rng.bit_generator.state = st["sampler_rng"]
+        torch.set_rng_state(st["torch_rng"])
+        if torch.cuda.is_available() and st["cuda_rng"] is not None:
+            torch.cuda.set_rng_state_all(st["cuda_rng"])
+        history, best, best_state, bad, start = st["history"], st["best"], st["best_state"], st["bad"], st["epoch"] + 1
+        log(f"resumed from epoch {st['epoch']}")
+    for epoch in range(start, max_epochs + 1):
+        if val_store is not None and bad >= tc["patience"]:
+            break
         model.train()
         t0, sums, gn = time.time(), {}, {}
         for step in range(tc["steps_per_epoch"]):
@@ -76,8 +92,11 @@ def train_model(cfg, store, val_store=None, seed=0, epochs=None, log=print):
                 bad += 1
         history.append(rec)
         log({k: (round(v, 4) if isinstance(v, float) else v) for k, v in rec.items()})
-        if val_store is not None and bad >= tc["patience"]:
-            break
+        if state_file is not None:
+            save_torch({"model": model.state_dict(), "opt": opt.state_dict(), "sampler_rng": sampler.rng.bit_generator.state,
+                        "torch_rng": torch.get_rng_state(),
+                        "cuda_rng": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else None,
+                        "history": history, "best": best, "best_state": best_state, "bad": bad, "epoch": epoch}, state_file)
     hist = pd.DataFrame(history)
     best_epoch = int(hist.loc[hist.get("best", pd.Series(dtype=bool)).fillna(False).astype(bool), "epoch"].max()) \
         if val_store is not None else max_epochs
