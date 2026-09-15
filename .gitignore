@@ -6,3 +6,4 @@ __pycache__/
 manifests_smoke/
 splits_smoke/
 results_smoke/
+*.log
