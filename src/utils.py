@@ -100,11 +100,30 @@ def result_meta(cfg, fold=None, seed=None, checkpoint=None, manifest_hash=None):
             "checkpoint": None if checkpoint is None else str(checkpoint), "manifest_hash": manifest_hash}
 
 
-def save_json(obj, file):
+def _atomic(file, write):
+    """Write to a temporary file and rename: a power cut never leaves a half-written result."""
     file = Path(file)
     file.parent.mkdir(parents=True, exist_ok=True)
-    with open(file, "w") as f:
-        json.dump(obj, f, indent=2, default=_json_default)
+    tmp = file.with_name(file.name + ".tmp")
+    write(tmp)
+    os.replace(tmp, file)
+
+
+def save_json(obj, file):
+    def write(tmp):
+        with open(tmp, "w") as f:
+            json.dump(obj, f, indent=2, default=_json_default)
+    _atomic(file, write)
+
+
+def save_pickle(obj, file):
+    import pandas as pd
+    _atomic(file, lambda tmp: pd.to_pickle(obj, tmp))
+
+
+def save_torch(obj, file):
+    import torch
+    _atomic(file, lambda tmp: torch.save(obj, tmp))
 
 
 def _json_default(o):
