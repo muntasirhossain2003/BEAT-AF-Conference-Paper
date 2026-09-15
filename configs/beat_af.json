@@ -1,0 +1,189 @@
+{
+  "preprocessing_version": "v1",
+  "paths": {
+    "data_raw": "data_raw",
+    "data_cache": "data_cache",
+    "manifests": "manifests",
+    "splits": "splits",
+    "results": "results"
+  },
+  "datasets": {
+    "ltafdb": {"role": "development", "rhythm_ann": "atr", "beat_ann": "atr"},
+    "afdb": {"role": "external", "rhythm_ann": "atr", "beat_ann": "qrsc|qrs"},
+    "nsrdb": {"role": "stress", "rhythm_ann": null, "beat_ann": "atr"}
+  },
+
+  "_labels_note": "Sec. 4.1 Eq. (1): AFIB -> 1; N and the other named non-AF rhythms -> 0 (primary task AFIB vs non-AF); AFL, J (incl. NOD = nodal/junctional) and unknown -> ignore. NSRDB has no rhythm annotations and is labelled N throughout.",
+  "labels": {
+    "af": ["(AFIB"],
+    "non_af": ["(N", "(SBR", "(B", "(T", "(VT", "(SVTA", "(AB", "(IVR", "(BII", "(P", "(PREX", "(VFL"],
+    "afl": ["(AFL"],
+    "junctional": ["(J", "(NOD"],
+    "secondary_af_group": ["(AFIB", "(AFL"]
+  },
+
+  "episodes": {
+    "min_duration_s": 30,
+    "sensitivity_min_duration_s": [60, 120],
+    "duration_groups_s": [[30, 60], [60, 300], [300, 1800], [1800, null]]
+  },
+
+  "signal": {
+    "target_fs": 128,
+    "bandpass_hz": [0.5, 40.0],
+    "bandpass_order": 4,
+    "notch_hz": null,
+    "flat_min_s": 1.0,
+    "norm_eps": 1e-6,
+    "norm_clip": 8.0
+  },
+
+  "windows": {
+    "L_s": 30,
+    "S_s": 5,
+    "K": 12,
+    "invalid_channel_frac": 0.20,
+    "sensitivity_invalid_channel_frac": [0.10, 0.30],
+    "min_label_frac": 0.50
+  },
+
+  "targets": {
+    "delta_b_s": 30,
+    "sigma_b_s": 10,
+    "stable_low": 0.1,
+    "stable_high": 0.9
+  },
+
+  "rr": {
+    "enabled": false,
+    "peak_source": "detected",
+    "sampen_m": 1,
+    "sampen_r_s": 0.030,
+    "min_beats": 5
+  },
+
+  "model": {
+    "encoder_widths": [32, 64, 96, 128],
+    "encoder_kernels": [15, 9, 7, 5],
+    "encoder_strides": [2, 2, 2, 1],
+    "groupnorm_groups": 8,
+    "activation": "gelu",
+    "dropout": 0.2,
+    "gru_hidden": 128,
+    "rr_embed": 32,
+    "temporal": "gru",
+    "bidirectional": false,
+    "transition_heads": true,
+    "leads": [0, 1],
+    "use_ecg": true
+  },
+
+  "loss": {
+    "lambda_tr": 1.0,
+    "lambda_B": 0.2,
+    "lambda_T": 0.2,
+    "lambda_S": 0.05,
+    "focal_gamma": 2.0,
+    "huber_delta_B": 0.1,
+    "huber_delta_T": 1.0
+  },
+
+  "train": {
+    "seed": 0,
+    "seeds": [0, 1, 2],
+    "lr": 3e-4,
+    "weight_decay": 1e-5,
+    "batch_chunks": 32,
+    "steps_per_epoch": 400,
+    "max_epochs": 30,
+    "patience": 5,
+    "grad_clip": 5.0,
+    "grad_norm_every": 50,
+    "num_workers": 0,
+    "infer_batch_windows": 1024,
+    "deterministic": true
+  },
+
+  "calibration": {"method": "temperature"},
+
+  "decoder": {
+    "alpha": 0.85,
+    "beta": 0.7,
+    "theta_on": 0.7,
+    "theta_off": 0.7,
+    "K_on": 2,
+    "K_off": 2,
+    "D_min_s": 30,
+    "G_merge_s": 0,
+    "sensitivity_D_min_s": [30, 60, 120],
+    "sensitivity_G_merge_s": [0, 15, 30, 60],
+    "tuning_cycles": 2
+  },
+
+  "evaluation": {
+    "eta": 0.30,
+    "sensitivity_eta": [0.10, 0.30, 0.50],
+    "n_bootstrap": 2000,
+    "bootstrap_seed": 12345,
+    "burden_grid_s": 1.0,
+    "window_label_threshold": 0.5,
+    "ece_bins": 15,
+    "permutation_block_s": 1800
+  },
+
+  "cv": {
+    "outer_folds": 5,
+    "inner_folds": 4,
+    "inner_folds_used": 1
+  },
+
+  "_search_note": "Table 2 candidate values. Staged, one-parameter-at-a-time search following the Sec. 8.2 tuning order; each stage keeps the best value before the next stage.",
+  "search": {
+    "enabled": true,
+    "stages": [
+      {"name": "state_model", "loss_off": ["lambda_tr", "lambda_B", "lambda_T", "lambda_S"],
+       "params": {"windows.L_s": [10, 30, 60], "windows.S_s": [5, 10], "windows.K": [6, 12, 24],
+                  "model.gru_hidden": [64, 128], "model.dropout": [0.1, 0.2, 0.3, 0.5],
+                  "train.lr": [1e-4, 3e-4, 1e-3], "train.weight_decay": [1e-6, 1e-5, 1e-4]}},
+      {"name": "transition", "loss_off": ["lambda_B", "lambda_T", "lambda_S"],
+       "params": {"targets.delta_b_s": [15, 30, 60], "loss.lambda_tr": [0.5, 1, 2]}},
+      {"name": "burden", "loss_off": ["lambda_T", "lambda_S"],
+       "params": {"loss.lambda_B": [0.05, 0.1, 0.2, 0.5]}},
+      {"name": "topology", "loss_off": ["lambda_S"],
+       "params": {"loss.lambda_T": [0.05, 0.1, 0.2, 0.5]}},
+      {"name": "joint_smooth", "loss_off": [],
+       "params": {"loss.lambda_S": [0, 0.01, 0.05, 0.1]}}
+    ],
+    "decoder_grid": {
+      "alpha": [0.70, 0.85, 0.95],
+      "beta": [0.5, 0.7, 0.9],
+      "theta_on": [0.5, 0.6, 0.7, 0.8, 0.9],
+      "theta_off": [0.5, 0.6, 0.7, 0.8, 0.9],
+      "K_on": [1, 2, 3, 6],
+      "K_off": [1, 2, 3, 6],
+      "D_min_s": [30, 60, 120],
+      "G_merge_s": [0, 15, 30, 60]
+    },
+    "median_filter_decisions": [1, 3, 5, 9, 13, 25],
+    "threshold_grid": [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+  },
+
+  "_selection_note": "Sec. 8.4 lexicographic validation selection rule.",
+  "selection": {
+    "min_sens_long": 0.90,
+    "long_episode_s": 120,
+    "fe24_tie": 0.1,
+    "burden_tie_pp": 0.5
+  },
+
+  "_go_no_go_note": "Table 3 prespecified thresholds. Must not be changed after inspection of locked external results.",
+  "go_no_go": {
+    "auroc_drop_internal": 0.02, "auroc_drop_external": 0.03,
+    "sens_long_internal": 0.90, "sens_long_external": 0.85,
+    "fe24_internal": 1.0, "fe24_rel_reduction_internal": 0.25, "fe24_external": 1.5,
+    "frag_rel_reduction_internal": 0.30, "frag_rel_reduction_external": 0.15,
+    "burden_mae_internal": 5.0, "burden_rel_reduction_internal": 0.20, "burden_mae_external": 8.0,
+    "boundary_mae_internal_s": 30, "boundary_mae_external_s": 60,
+    "nsrdb_median_fe24": 0.5
+  }
+}
