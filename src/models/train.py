@@ -55,9 +55,9 @@ def train_model(cfg, store, val_store=None, seed=0, epochs=None, log=print, ckpt
         model.load_state_dict(st["model"])
         opt.load_state_dict(st["opt"])
         sampler.rng.bit_generator.state = st["sampler_rng"]
-        torch.set_rng_state(st["torch_rng"])
+        torch.set_rng_state(st["torch_rng"].cpu())
         if torch.cuda.is_available() and st["cuda_rng"] is not None:
-            torch.cuda.set_rng_state_all(st["cuda_rng"])
+            torch.cuda.set_rng_state_all([s.cpu() for s in st["cuda_rng"]])
         history, best, best_state, bad, start = st["history"], st["best"], st["best_state"], st["bad"], st["epoch"] + 1
         log(f"resumed from epoch {st['epoch']}")
     for epoch in range(start, max_epochs + 1):
