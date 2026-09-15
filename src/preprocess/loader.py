@@ -10,6 +10,8 @@ from src.preprocess import windows as W
 from src.preprocess.signals import load_cached
 from src.utils import ROOT
 
+_SHARED = {}
+
 
 class RecordStore:
     """Holds memory-mapped cached signals, metadata and the WindowIndex of each record for one config."""
@@ -24,7 +26,9 @@ class RecordStore:
         cache = ROOT / cfg["paths"]["data_cache"] / "window_index" / hashlib.sha256(key.encode()).hexdigest()[:16] / db
         cache.mkdir(parents=True, exist_ok=True)
         for r in self.records:
-            s, m = load_cached(cfg, db, r)
+            if (db, r) not in _SHARED:   # signals/metadata are shared by every store; only the WindowIndex differs
+                _SHARED[(db, r)] = load_cached(cfg, db, r)
+            s, m = _SHARED[(db, r)]
             self.sig[r], self.meta[r] = s, m
             f = cache / f"{r}.pkl"
             if f.exists():
