@@ -98,6 +98,19 @@ def read_rhythm(db, rec_path, cfg_db, fs, n):
     return tab, f"{cfg_db['rhythm_ann']} (reference)"
 
 
+def quality_intervals(a, n_samples, n_sig):
+    """Database signal-quality notes (Sec. 5.2 step 1): WFDB '~' annotations mark a change of signal
+    quality that holds until the next '~'; the subtype is a per-channel noise bitmask (bit c = channel c)."""
+    noisy = np.zeros((n_sig, n_samples), dtype=bool)
+    marks = [(a.sample[i], a.subtype[i]) for i in range(len(a.symbol)) if a.symbol[i] == "~"]
+    for k, (s, st) in enumerate(marks):
+        e = marks[k + 1][0] if k + 1 < len(marks) else n_samples
+        for c in range(n_sig):
+            if int(st) >> c & 1:
+                noisy[c, s:e] = True
+    return noisy
+
+
 def read_reference_beats(rec_path, beat_ann):
     beat_symbols = set("NLRBAaJSVrFejnE/fQ?")
     for ext in (beat_ann or "").split("|"):
@@ -125,12 +138,17 @@ def cache_record(cfg, db, record, raw_dir, cache_dir):
     r = wfdb.rdrecord(str(rec_path), physical=False)
     d = r.d_signal.T.astype(np.int32)
     missing, flat, clipped = quality_masks(d, hdr.fmt[0], hdr.fs, sc["flat_min_s"])
+    noisy = np.zeros_like(missing)
+    for ext in ("atr", "qrs"):
+        if Path(f"{rec_path}.{ext}").exists():
+            noisy |= quality_intervals(wfdb.rdann(str(rec_path), ext), n_raw, hdr.n_sig)
+    out["noisy_s"] = float(noisy.any(0).sum() / hdr.fs)
     x = (d - np.array(r.baseline)[:, None]) / np.array(r.adc_gain)[:, None]
     x[missing] = 0.0
     fs = cfg["signal"]["target_fs"]
     x = resample_poly(x, hdr.fs, fs)
     n = x.shape[-1]
-    invalid = resample_mask(missing | flat, hdr.fs, fs, n)
+    invalid = resample_mask(missing | flat | noisy, hdr.fs, fs, n)
     out["mains_ratio_50"] = mains_ratio(x[0], fs, 50)
     out["mains_ratio_60"] = mains_ratio(x[0], fs, 60)
     x = causal_bandpass(x, fs, sc["bandpass_hz"], sc["bandpass_order"])
