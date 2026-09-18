@@ -49,7 +49,7 @@ def joint_loss(out, batch, lc):
     z, z_on, z_off = out
     r = batch["r"]
     p = torch.sigmoid(z)
-    parts = {"state": state_loss(z, r)}
+    parts = {"state": state_loss(z, r, batch.get("w"))}
     if lc["lambda_tr"] > 0 and z_on is not None:
         parts["transition"] = transition_loss(z_on, z_off, batch["q_on"], batch["q_off"], lc["focal_gamma"])
     if lc["lambda_B"] > 0:
