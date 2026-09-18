@@ -7,3 +7,4 @@ manifests_smoke/
 splits_smoke/
 results_smoke/
 *.log
+results_v1_defective_selection/
