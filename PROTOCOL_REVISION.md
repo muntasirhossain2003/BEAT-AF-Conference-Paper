@@ -32,6 +32,15 @@ the most sensitive, and therefore most fragmenting, operating point.
 hyperparameter selections (loss weights, decoder persistence, smoothness) were made with the defective
 rule. The dataset audit, caches and cross-validation splits are unchanged.
 
+### Amendment, 19 September 2026 — relaxation ladder for the Sec. 8.4 sensitivity floor
+
+The first candidates of the re-run showed that removing the unreachable floor entirely lets step 2 select
+configurations that simply predict less (validation episode sensitivity 0.055-0.084 at 0.19-0.81 false
+episodes per 24 h). Step 1 exists precisely to prevent that, so the floor is now relaxed one rung at a time
+(0.85, 0.80, ... 0.05) to the highest level any configuration attains, and steps 2-5 are applied inside that
+set. Sensitivity is therefore still protected first, as the rule intends. If a configuration ever reaches
+0.90, the rule behaves exactly as written in the blueprint.
+
 **Zero-shot status.** The revision is driven by internal diagnostics and a code defect, not by inspection
 of external results. AFDB and NSRDB were evaluated once under v1; they are evaluated again under the
 corrected protocol. This repetition must be declared in the manuscript: the external evaluation is no
