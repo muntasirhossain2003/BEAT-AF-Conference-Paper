@@ -183,7 +183,14 @@ def selection_best(cands, sel):
     sens = lambda c: np.nan_to_num(c["pooled"]["sens_long"])
     ok = [c for c in cands if sens(c) >= sel["min_sens_long"]]
     if not ok:
-        ok = [c for c in cands if sens(c) > 0] or list(cands)
+        # The floor exists to stop later steps from selecting a detector that simply predicts less.
+        # When it is unreachable, it is relaxed one rung at a time to the highest attainable level,
+        # so sensitivity is still protected first (documented in PROTOCOL_REVISION.md).
+        for floor in sel["sens_floor_ladder"]:
+            ok = [c for c in cands if sens(c) >= floor]
+            if ok:
+                break
+        ok = ok or [c for c in cands if sens(c) > 0] or list(cands)
     fe_min = min(c["pooled"]["fe24"] for c in ok)
     ok = [c for c in ok if c["pooled"]["fe24"] - fe_min < sel["fe24_tie"]]
     b_min = min(c["pooled"]["burden_mae_pp"] for c in ok)
