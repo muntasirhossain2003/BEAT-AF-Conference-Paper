@@ -2,7 +2,8 @@
   "preprocessing_version": "v1",
   "paths": {
     "data_raw": "data_raw",
-    "data_cache": "data_cache",
+    "_data_cache_note": "Derived signals are read randomly and in bulk during training; keep this cache on an SSD.",
+    "data_cache": "C:/beataf_data_cache",
     "manifests": "manifests",
     "splits": "splits",
     "results": "results"
@@ -173,6 +174,7 @@
   "_selection_note": "Sec. 8.4 lexicographic validation selection rule.",
   "selection": {
     "min_sens_long": 0.90,
+    "sens_floor_ladder": [0.85, 0.80, 0.75, 0.70, 0.65, 0.60, 0.55, 0.50, 0.45, 0.40, 0.35, 0.30, 0.25, 0.20, 0.15, 0.10, 0.05],
     "long_episode_s": 120,
     "fe24_tie": 0.1,
     "burden_tie_pp": 0.5
