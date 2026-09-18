@@ -9,7 +9,9 @@ import torch
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, roc_auc_score
 
+from src.decode.decoder import decode_stream
 from src.losses.joint import joint_loss, state_loss
+from src.metrics import evaluation as E
 from src.models.network import BeatAF
 from src.preprocess import windows as W
 from src.preprocess.loader import BalancedChunkSampler
@@ -48,7 +50,8 @@ def train_model(cfg, store, val_store=None, seed=0, epochs=None, log=print, ckpt
     rr_stats = store.fit_rr() if cfg["rr"]["enabled"] else None
     sampler = BalancedChunkSampler(store, cfg["windows"]["K"], seed)
     max_epochs = epochs if epochs is not None else tc["max_epochs"]
-    history, best, best_state, bad, start = [], np.inf, None, 0, 1
+    val_ctx = validation_eval_context(cfg, val_store) if val_store is not None else None
+    history, best, best_state, bad, start = [], None, None, 0, 1
     state_file = Path(ckpt_dir) / "train_state.pt" if ckpt_dir else None
     if state_file is not None and state_file.exists():
         st = torch.load(state_file, map_location=DEVICE, weights_only=False)
@@ -61,7 +64,7 @@ def train_model(cfg, store, val_store=None, seed=0, epochs=None, log=print, ckpt
         history, best, best_state, bad, start = st["history"], st["best"], st["best_state"], st["bad"], st["epoch"] + 1
         log(f"resumed from epoch {st['epoch']}")
     for epoch in range(start, max_epochs + 1):
-        if val_store is not None and bad >= tc["patience"]:
+        if val_store is not None and bad >= tc["patience"] and epoch > tc["min_epochs"]:
             break
         model.train()
         t0, sums, gn = time.time(), {}, {}
@@ -84,8 +87,12 @@ def train_model(cfg, store, val_store=None, seed=0, epochs=None, log=print, ckpt
         if val_store is not None:
             streams = predict_streams(model, val_store, cfg, rr_stats)
             rec |= stream_diagnostics(streams)
-            if rec["val_state_loss"] < best:
-                best, bad = rec["val_state_loss"], 0
+            # the epoch is selected with the Sec. 8.4 validation rule, on decoded validation episodes
+            pooled = validation_episode_metrics(streams, cfg, val_ctx)
+            rec |= {f"val_{k}": pooled[k] for k in ("episode_sensitivity", "sens_long", "fe24", "fragmentation", "burden_mae_pp")}
+            cand = {"pooled": pooled, "epoch": epoch}
+            if best is None or E.selection_best([best, cand], cfg["selection"]) is cand:
+                best, bad = cand, 0
                 best_state = copy.deepcopy(model.state_dict())
                 rec["best"] = True
             else:
@@ -104,6 +111,29 @@ def train_model(cfg, store, val_store=None, seed=0, epochs=None, log=print, ckpt
         model.load_state_dict(best_state)
     model.rr_stats = rr_stats
     return model, hist, best_epoch
+
+
+def validation_eval_context(cfg, val_store):
+    """Reference tables and 1-s grids of the validation records, for epoch-level episode metrics."""
+    fs, gs = cfg["signal"]["target_fs"], cfg["evaluation"]["burden_grid_s"]
+    fr = cfg["windows"]["invalid_channel_frac"]
+    return {r: (val_store.meta[r]["intervals"], E.record_grid(val_store.meta[r], fs, gs, fr)) for r in val_store.records}
+
+
+def validation_episode_metrics(streams, cfg, ctx):
+    """Decode the validation streams with the configured decoder and pool the Sec. 6 episode metrics."""
+    spec = {"kind": "state", **{k: cfg["decoder"][k] for k in
+                                ("alpha", "beta", "theta_on", "theta_off", "K_on", "K_off", "D_min_s", "G_merge_s")}}
+    s = streams.copy()
+    s["p_cal"] = 1 / (1 + np.exp(-s.logit.fillna(0)))
+    s["p_on"] = 1 / (1 + np.exp(-s.logit_on))
+    s["p_off"] = 1 / (1 + np.exp(-s.logit_off))
+    rows = []
+    for rec, g in s.groupby("record", sort=False):
+        tab, grid = ctx[rec]
+        eps, z = decode_stream(g, spec)
+        rows.append(E.evaluate_record(rec, eps, z, g, tab, grid, cfg))
+    return E.pooled_metrics(pd.DataFrame(rows))
 
 
 def stream_diagnostics(streams):
