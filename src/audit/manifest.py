@@ -40,7 +40,7 @@ def audit_row(cfg, db, record, stats, tab):
     af_iv = ann.af_intervals(tab)
     eps = ann.reference_episodes(tab, ep_cfg["min_duration_s"])
     ons, offs = ann.boundary_times(tab, dur)
-    invalid_sig = stats.get("missing_s", 0.0) + stats.get("flatline_s", 0.0)
+    invalid_sig = stats.get("missing_s", 0.0) + stats.get("flatline_s", 0.0) + stats.get("noisy_s", 0.0)
     valid = max(dur - ignored - invalid_sig, 0.0) if stats["has_waveform"] else 0.0
     af_dur = float(sum(b - a for a, b in af_iv))
     row = dict(stats)
@@ -101,6 +101,7 @@ def audit_table(man):
         "afl_hours": g.afl_duration_s.sum() / 3600,
         "junctional_hours": g.junctional_duration_s.sum() / 3600,
         "missing_or_flat_hours": (g.missing_s.sum() + g.flatline_s.sum()) / 3600,
+        "noise_annotated_hours": g.noisy_s.sum() / 3600,
         "clipping_hours": g.clipping_s.sum() / 3600,
     })
     return t.reindex(["ltafdb", "afdb", "nsrdb"])
