@@ -189,19 +189,8 @@ def decoder_grid(kind, cfg):
 
 
 def selection_key_sort(cands, cfg):
-    """Sec. 8.4 lexicographic rule. cands: list of dicts with 'pooled' and 'n_params'. Returns best candidate."""
-    sc = cfg["selection"]
-    ok = [c for c in cands if np.nan_to_num(c["pooled"]["sens_long"], nan=1.0) >= sc["min_sens_long"]]
-    if not ok:  # nothing satisfies the constraint: keep the configurations closest to it
-        best_sens = max(np.nan_to_num(c["pooled"]["sens_long"]) for c in cands)
-        ok = [c for c in cands if np.nan_to_num(c["pooled"]["sens_long"]) == best_sens]
-    fe_min = min(c["pooled"]["fe24"] for c in ok)
-    ok = [c for c in ok if c["pooled"]["fe24"] - fe_min < sc["fe24_tie"]]
-    b_min = min(c["pooled"]["burden_mae_pp"] for c in ok)
-    ok = [c for c in ok if c["pooled"]["burden_mae_pp"] - b_min < sc["burden_tie_pp"]]
-    f_min = min(c["pooled"]["fragmentation"] for c in ok)
-    ok = [c for c in ok if c["pooled"]["fragmentation"] == f_min]
-    return min(ok, key=lambda c: c.get("n_params", 0))
+    """Sec. 8.4 lexicographic rule (see metrics.evaluation.selection_best)."""
+    return E.selection_best(cands, cfg["selection"])
 
 
 def tune_decoder(streams_cal, kind, ctx, cfg):
