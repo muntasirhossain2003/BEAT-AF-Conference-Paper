@@ -63,7 +63,7 @@ class RecordStore:
 
     def targets(self, rec, rows):
         idx = self.index[rec]
-        return {k: idx[k].to_numpy()[rows].astype(np.float32) for k in ("r", "q_on", "q_off")} | {
+        return {k: idx[k].to_numpy()[rows].astype(np.float32) for k in ("r", "q_on", "q_off", "label_frac")} | {
             "cls": idx["cls"].to_numpy()[rows], "boundary": idx["boundary"].to_numpy()[rows]}
 
 
@@ -108,6 +108,8 @@ class BalancedChunkSampler:
              "rr": torch.from_numpy(np.stack(rrs))}
         for k in ("r", "q_on", "q_off"):
             b[k] = torch.from_numpy(np.stack([t[k] for t in tg]))
+        # Eq. (16) weight w_t: ignored reference samples carry no weight, so a window counts by its valid share
+        b["w"] = torch.from_numpy(np.stack([t["label_frac"] for t in tg]))
         cls = np.stack([t["cls"] for t in tg])
         bnd = np.stack([t["boundary"] for t in tg])
         stable = np.zeros_like(cls, dtype=np.float32)
