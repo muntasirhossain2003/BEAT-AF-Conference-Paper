@@ -166,6 +166,33 @@ def pooled_metrics(per_record):
     return out
 
 
+def selection_best(cands, sel):
+    """Sec. 8.4 lexicographic validation selection rule.
+
+    1. discard configurations with validation episode sensitivity below `min_sens_long`
+       (for episodes of at least `long_episode_s`);
+    2. minimize false episodes per 24 h;
+    3. within `fe24_tie`, minimize burden MAE;
+    4. within `burden_tie_pp`, minimize fragmentation;
+    5. if still tied, select the smaller model.
+
+    Step 1 can only discard: if no configuration reaches the floor, applying it would discard every
+    candidate, so the constraint is not binding and the remaining steps decide. Configurations that
+    detect no episode at all (sensitivity 0) are never selectable, since step 1 cannot promote them.
+    """
+    sens = lambda c: np.nan_to_num(c["pooled"]["sens_long"])
+    ok = [c for c in cands if sens(c) >= sel["min_sens_long"]]
+    if not ok:
+        ok = [c for c in cands if sens(c) > 0] or list(cands)
+    fe_min = min(c["pooled"]["fe24"] for c in ok)
+    ok = [c for c in ok if c["pooled"]["fe24"] - fe_min < sel["fe24_tie"]]
+    b_min = min(c["pooled"]["burden_mae_pp"] for c in ok)
+    ok = [c for c in ok if c["pooled"]["burden_mae_pp"] - b_min < sel["burden_tie_pp"]]
+    f_min = min(c["pooled"]["fragmentation"] for c in ok)
+    ok = [c for c in ok if c["pooled"]["fragmentation"] == f_min]
+    return min(ok, key=lambda c: c.get("n_params", 0))
+
+
 def bland_altman(per_record):
     diff = 100 * (per_record.B_pred - per_record.B_true)
     mean = 100 * (per_record.B_pred + per_record.B_true) / 2
