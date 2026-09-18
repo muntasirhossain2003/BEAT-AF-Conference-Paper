@@ -15,15 +15,22 @@ import json
 
 import pandas as pd
 
-from src.audit.manifest import load_manifest
+from src.audit.manifest import build_manifest, load_manifest
 from src.models import experiment as X
 from src.utils import ROOT, load_config, save_json
 
 
 def main(folds):
     cfg = load_config()
+    if not (ROOT / cfg["paths"]["manifests"] / "manifest.csv").exists():
+        build_manifest(cfg)                      # Stage A/B: audit and cache (Sec. 4.3, 5.1-5.2)
     man, manifest_hash = load_manifest(cfg)
-    splits = json.load(open(ROOT / cfg["paths"]["splits"] / "ltafdb_nested_cv.json"))
+    split_file = ROOT / cfg["paths"]["splits"] / "ltafdb_nested_cv.json"
+    if not split_file.exists():
+        splits = X.make_splits(man, cfg, seed=cfg["train"]["seed"])   # Sec. 5.10
+        X.check_disjoint(splits)
+        save_json(splits, split_file)
+    splits = json.load(open(split_file))
     res = ROOT / cfg["paths"]["results"]
     (res / "folds").mkdir(parents=True, exist_ok=True)
     stores = X.Stores()
