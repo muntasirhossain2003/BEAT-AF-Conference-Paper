@@ -72,7 +72,7 @@ def train_model(cfg, store, val_store=None, seed=0, epochs=None, log=print, ckpt
             b = _to(sampler.batch(tc["batch_chunks"], rr_stats))
             out = model(b["x"], b["mask"], b["rr"])
             loss, parts, lam = joint_loss(out, b, cfg["loss"])
-            if step % tc["grad_norm_every"] == 0:
+            if step == tc["steps_per_epoch"] - 1:   # Sec. 8.5 logs gradient norms per epoch
                 for k, v in component_grad_norms(model, parts, lam).items():
                     gn.setdefault(k, []).append(v)
             opt.zero_grad(set_to_none=True)
