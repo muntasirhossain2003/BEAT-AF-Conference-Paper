@@ -4,7 +4,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.patches import FancyBboxPatch
+from matplotlib.patches import Ellipse, FancyBboxPatch
 
 from src.metrics import evaluation as E
 
@@ -39,31 +39,144 @@ def label_alignment_check(store, n=20, seed=0, out=None):
     return fig
 
 
-def figure1(cfg, index, out=None):
-    """Fig. 1: (a) framework, (b) soft occupancy and one-sided onset/offset targets around an annotated episode."""
-    fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.2, 2.4), gridspec_kw={"width_ratios": [1.25, 1]})
-    a1.set_axis_off()
-    boxes = [(0.02, "30-s two-lead\ncausal windows\n$X_{t-(K-1)S}..X_t$"), (0.22, "1-D residual\nCNN encoder\n$e_t$"),
-             (0.42, "unidirectional\nGRU\n$h_t$"), (0.62, "heads\n$p_t, p^{on}_t, p^{off}_t$"),
-             (0.82, "causal\nstate decoder\n(episodes)")]
-    for x, txt in boxes:
-        a1.add_patch(FancyBboxPatch((x, 0.45), 0.16, 0.4, boxstyle="round,pad=0.01", fc="#eef3fb", ec="#3b6ea8"))
-        a1.text(x + 0.08, 0.65, txt, ha="center", va="center", fontsize=6.5)
-    for x in (0.18, 0.38, 0.58, 0.78):
-        a1.annotate("", (x + 0.04, 0.65), (x, 0.65), arrowprops=dict(arrowstyle="->", lw=0.8))
-    a1.text(0.5, 0.18, r"$\mathcal{L}=\mathcal{L}_{state}+\lambda_{tr}\mathcal{L}_{tr}+\lambda_B\mathcal{L}_{burden}"
-                       r"+\lambda_T\mathcal{L}_{topo}+\lambda_S\mathcal{L}_{smooth}$", ha="center", fontsize=7)
-    a1.set_title("(a) BEAT-AF framework", fontsize=8, loc="left")
-    seg = index
-    a2.plot(seg.t_s / 60, seg.r, label="occupancy $r_t$", color="k", lw=1)
-    a2.plot(seg.t_s / 60, seg.q_on, label="onset $q^{on}_t$", color="tab:red", lw=1)
-    a2.plot(seg.t_s / 60, seg.q_off, label="offset $q^{off}_t$", color="tab:blue", lw=1)
-    a2.set_xlabel("decision time (min)")
-    a2.legend(frameon=False, fontsize=6)
-    a2.set_title("(b) boundary-aware targets", fontsize=8, loc="left")
-    fig.tight_layout()
+INK, EDGE, FILL, ACCENT, AF_C = "#1b1b1b", "#31537a", "#eaf0f8", "#b5462f", "#c0392b"
+
+
+def _box(ax, x, y, w, h, text, fc=FILL, ec=EDGE, fs=6.2, style="round,pad=0.012", lw=0.7, ls="-"):
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle=style, fc=fc, ec=ec, lw=lw, ls=ls, zorder=2))
+    ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", fontsize=fs, zorder=3, color=INK, linespacing=1.35)
+    return x + w, y + h / 2
+
+
+def _arrow(ax, xy_from, xy_to, ls="-", lw=0.7, color=EDGE, rad=0.0):
+    ax.annotate("", xy_to, xy_from, zorder=1,
+                arrowprops=dict(arrowstyle="-|>,head_width=0.12,head_length=0.28", lw=lw, color=color,
+                                linestyle=ls, shrinkA=1.5, shrinkB=1.5, connectionstyle=f"arc3,rad={rad}"))
+
+
+def _panel_a(ax, cfg, snippet=None):
+    """Causal window sequence -> encoder (+ optional RR branch) -> unidirectional GRU -> three heads,
+    joint losses and the causal state decoder (Sec. 5.3-5.9)."""
+    mc, wc, lc = cfg["model"], cfg["windows"], cfg["loss"]
+    ax.set(xlim=(0, 1), ylim=(0, 1))
+    ax.set_axis_off()
+    # non-overlapping columns: windows | encoder | GRU | heads | decoder
+    W, E, G, H, D = (0.020, 0.160), (0.200, 0.350), (0.390, 0.550), (0.590, 0.725), (0.762, 0.999)
+
+    # --- causal window sequence ending at the decision time t
+    for i, dx in enumerate((0.000, 0.013, 0.026)):
+        ax.add_patch(FancyBboxPatch((W[0] + dx, 0.560 - dx * 0.8), W[1] - W[0] - 0.026, 0.175,
+                                    boxstyle="round,pad=0.006", fc="white" if i < 2 else FILL, ec=EDGE,
+                                    lw=0.55, zorder=2 + i))
+    if snippet is not None:
+        x = np.asarray(snippet, float)
+        x = (x - np.median(x)) / (5 * (np.std(x) + 1e-6))
+        tt = np.linspace(W[0] + 0.036, W[1] - 0.006, len(x))
+        for j, (off, col) in enumerate(((0.645, INK), (0.585, "#7b8794"))):
+            ax.plot(tt, off + 0.035 * np.clip(np.roll(x, j * len(x) // 3), -1, 1), lw=0.3, color=col, zorder=5)
+    ax.text(W[0], 0.815, f"$K$={wc['K']} causal windows", ha="left", fontsize=5.4, color=INK)
+    ax.text(W[0], 0.777, f"$L$={wc['L_s']} s, $S$={wc['S_s']} s, 2 leads", ha="left", fontsize=4.9, color="#4a5563")
+    ax.annotate("", (W[1], 0.525), (W[0], 0.525), arrowprops=dict(arrowstyle="-|>,head_width=0.09,head_length=0.22",
+                                                                  lw=0.5, color="#8b95a1"))
+    ax.text(W[0], 0.487, "past only, up to $t$", ha="left", fontsize=4.9, color="#4a5563")
+
+    # --- encoder and optional RR branch (Eq. 11)
+    _box(ax, E[0], 0.600, E[1] - E[0], 0.155, "residual CNN\n" + str(mc["encoder_widths"]).replace(" ", "") +
+         "\nGAP $\\rightarrow\\ \\mathbf{e}_t$", fs=5.2)
+    _box(ax, E[0], 0.400, E[1] - E[0], 0.110, "RR branch\n(optional) $g_\\phi(\\mathbf{u}_t)$", fc="white", ls="--", fs=5.0)
+    _arrow(ax, (W[1] - 0.004, 0.660), (E[0], 0.678))
+    _arrow(ax, (W[1] - 0.004, 0.520), (E[0], 0.455), ls="--")
+
+    # --- unidirectional GRU (Eq. 12)
+    _box(ax, G[0], 0.560, G[1] - G[0], 0.195, "", fc="white")
+    ax.text(np.mean(G), 0.726, "unidirectional GRU", ha="center", fontsize=5.3, color=INK)
+    cells = np.linspace(G[0] + 0.030, G[1] - 0.030, 3)
+    for k, cx in enumerate(cells):
+        ax.add_patch(FancyBboxPatch((cx - 0.021, 0.618), 0.042, 0.052, boxstyle="round,pad=0.005",
+                                    fc=FILL, ec=EDGE, lw=0.55, zorder=3))
+        ax.text(cx, 0.644, ["$h_{t-2S}$", "$h_{t-S}$", "$h_t$"][k], ha="center", va="center", fontsize=4.9, zorder=4)
+        if k:
+            _arrow(ax, (cells[k - 1] + 0.021, 0.644), (cx - 0.021, 0.644), lw=0.55)
+    ax.text(np.mean(G), 0.584, "no future windows", ha="center", fontsize=4.9, color="#4a5563")
+    _arrow(ax, (E[1], 0.678), (G[0], 0.665))
+    _arrow(ax, (E[1], 0.455), (G[0], 0.600), ls="--", rad=0.18)
+
+    # --- three heads (Eqs. 13-15)
+    heads = [("state $p_t$", 0.715), ("onset $p^{on}_t$", 0.625, ), ("offset $p^{off}_t$", 0.535)]
+    for text, y in heads:
+        _box(ax, H[0], y - 0.035, H[1] - H[0], 0.070, text, fs=5.3)
+        _arrow(ax, (G[1], 0.650), (H[0], y), rad=0.05 if y > 0.65 else -0.05)
+
+    # --- joint objective (Eq. 23)
+    _box(ax, E[0], 0.085, H[1] - E[0], 0.150,
+         r"$\mathcal{L}=\mathcal{L}_{state}+\lambda_{tr}\mathcal{L}_{tr}+\lambda_{B}\mathcal{L}_{burden}"
+         r"+\lambda_{T}\mathcal{L}_{topo}+\lambda_{S}\mathcal{L}_{smooth}$" + "\n"
+         + rf"$\lambda_{{tr}}\!=\!{lc['lambda_tr']:g},\ \lambda_B\!=\!{lc['lambda_B']:g},\ "
+           rf"\lambda_T\!=\!{lc['lambda_T']:g},\ \lambda_S\!=\!{lc['lambda_S']:g}$",
+         fc="#fbf4f1", ec=ACCENT, fs=5.3)
+    _arrow(ax, (np.mean(H), 0.500), (np.mean(H), 0.237), ls=":", lw=0.55, color=ACCENT)
+
+    # --- causal episode decoder (Eqs. 25-27)
+    _box(ax, D[0], 0.415, D[1] - D[0], 0.340, "", fc="white")
+    ax.text(np.mean(D), 0.726, "causal state decoder", ha="center", fontsize=5.3, color=INK)
+    ax.text(np.mean(D), 0.686, r"$s_t=\alpha s_{t-S}+(1\!-\!\alpha)\,\mathrm{logit}\,p^{cal}_t$", ha="center", fontsize=4.7)
+    cx = np.linspace(D[0] + 0.055, D[1] - 0.055, 3)
+    for c, lab, fc, w in zip(cx, ("non-AF", "U", "AF"), ("white", "#f4f4f4", FILL), (0.078, 0.040, 0.046)):
+        ax.add_patch(Ellipse((c, 0.596), w, 0.062, fc=fc, ec=EDGE, lw=0.55, zorder=3))
+        ax.text(c, 0.596, lab, ha="center", va="center", fontsize=4.6, zorder=4)
+    _arrow(ax, (cx[0] + 0.040, 0.596), (cx[1] - 0.021, 0.596), lw=0.55)
+    _arrow(ax, (cx[1] + 0.021, 0.596), (cx[2] - 0.024, 0.596), lw=0.55)
+    _arrow(ax, (cx[2], 0.570), (cx[0], 0.570), lw=0.55, rad=0.5)
+    ax.text(np.mean(D), 0.512, r"$g^{on}_t\!\geq\!\theta_{on}$ for $K_{on}$ decisions", ha="center", fontsize=4.7)
+    ax.text(np.mean(D), 0.476, r"$g^{off}_t\!\geq\!\theta_{off}$ for $K_{off}$ decisions", ha="center", fontsize=4.7)
+    ax.text(np.mean(D), 0.437, "episodes, onset/offset, burden", ha="center", fontsize=4.9, color=ACCENT)
+    _arrow(ax, (H[1], 0.625), (D[0], 0.625))
+
+    ax.text(0.0, 1.0, "(a)  BEAT-AF framework", fontsize=7.4, fontweight="bold", color=INK, va="top")
+
+
+def _panel_b(ax, cfg, t_s, r, q_on, q_off, onset_s, offset_s):
+    """Soft occupancy target and the one-sided onset/offset targets around an annotated episode (Eqs. 6, 8, 9)."""
+    tc = cfg["targets"]
+    tmin = (t_s - onset_s) / 60
+    b_min = (offset_s - onset_s) / 60
+    ax.axvspan(0, b_min, color=AF_C, alpha=0.07, lw=0)
+    ax.plot(tmin, r, color=INK, lw=1.0, label=r"occupancy $r_t$  (Eq. 6)")
+    ax.plot(tmin, q_on, color=ACCENT, lw=0.9, label=r"onset $q^{on}_t$  (Eq. 8)")
+    ax.plot(tmin, q_off, color="#2f6f9f", lw=0.9, ls="--", label=r"offset $q^{off}_t$  (Eq. 9)")
+    for x, lab, ha in ((0.0, "$a_j$", "right"), (b_min, "$b_j$", "left")):
+        ax.axvline(x, color=AF_C, lw=0.6, ls=":")
+        ax.text(x + (0.02 if ha == "left" else -0.02), 1.03, lab, fontsize=6.0, ha=ha, color=AF_C)
+    ax.text(b_min / 2, 1.03, "annotated AF episode", fontsize=5.6, ha="center", color=AF_C)
+    d = tc["delta_b_s"] / 60
+    ax.annotate("", (0, 0.62), (d, 0.62), arrowprops=dict(arrowstyle="<->,head_width=0.10", lw=0.6, color=ACCENT))
+    ax.text(d * 1.1, 0.62, rf"$\Delta_b$={tc['delta_b_s']:g} s, $\sigma_b$={tc['sigma_b_s']:g} s",
+            fontsize=5.4, va="center", color=ACCENT)
+    ax.set(ylim=(-0.06, 1.17), xlabel="time relative to annotated onset (min)", ylabel="target value")
+    ax.set_yticks([0, 0.5, 1])
+    ax.tick_params(labelsize=6)
+    ax.xaxis.label.set_size(6.4)
+    ax.yaxis.label.set_size(6.4)
+    ax.legend(frameon=False, fontsize=5.4, loc="center right", handlelength=1.3, borderaxespad=0.1,
+              labelspacing=0.25)
+    ax.set_title("(b)  boundary-aware targets", fontsize=7.4, fontweight="bold", loc="left", color=INK, pad=3)
+
+
+def figure1(cfg, index, snippet=None, onset_s=None, offset_s=None, out=None):
+    """Fig. 1 (Sec. 7.2): (a) framework and (b) soft occupancy with one-sided onset/offset targets.
+
+    index: WindowIndex rows around one annotated episode; snippet: raw ECG samples drawn inside the window stack.
+    """
+    fig = plt.figure(figsize=(7.16, 2.55))
+    gs = fig.add_gridspec(1, 2, width_ratios=[1.62, 1.0], wspace=0.24, left=0.012, right=0.988, top=0.90, bottom=0.165)
+    _panel_a(fig.add_subplot(gs[0]), cfg, snippet)
+    onset_s = index.t_s.iloc[0] if onset_s is None else onset_s
+    offset_s = index.t_s.iloc[-1] if offset_s is None else offset_s
+    _panel_b(fig.add_subplot(gs[1]), cfg, index.t_s.to_numpy(), index.r.to_numpy(),
+             index.q_on.to_numpy(), index.q_off.to_numpy(), onset_s, offset_s)
     if out:
         fig.savefig(out)
+        fig.savefig(str(out).replace(".pdf", ".png"), dpi=400)
     return fig
 
 
