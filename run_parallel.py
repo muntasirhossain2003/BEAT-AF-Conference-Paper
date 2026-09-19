@@ -46,7 +46,8 @@ def main(folds):
         sel["train"].update(cfg["train"])   # training budget is not part of the Table 2 search space
         for net in nets:
             for seed in (cfg["train"]["seeds"] if net == "beat_af" else [cfg["train"]["seed"]]):
-                done = X.run_outer_fold(sel, sp, net, stores, seed, manifest_hash, log=lambda *_: None)
+                done = X.run_outer_fold(sel, sp, net, stores, seed, manifest_hash,
+                                        log=X._epoch_log(f"fold {sp['fold']} {net} seed {seed}"))
                 print(f"fold {sp['fold']} {net:<22} seed {seed} best_epoch={done['best_epoch']} "
                       f"T_cal={done['T_cal']:.3f} {done['diagnostics']}", flush=True)
 

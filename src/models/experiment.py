@@ -253,6 +253,18 @@ def _clear(d):
     shutil.rmtree(d, ignore_errors=True)
 
 
+def _epoch_log(tag):
+    """Compact per-epoch progress line, so a stalled training is visible immediately."""
+    def log(rec):
+        if isinstance(rec, dict) and "epoch" in rec:
+            print(f"[{tag}] epoch {rec['epoch']} {rec['seconds']:.0f}s state={rec.get('loss_state', float('nan')):.3f} "
+                  f"auroc={rec.get('val_window_auroc', float('nan')):.3f} sens_long={rec.get('val_sens_long', float('nan')):.3f} "
+                  f"fe24={rec.get('val_fe24', float('nan')):.2f}", flush=True)
+        elif isinstance(rec, str):
+            print(f"[{tag}] {rec}", flush=True)
+    return log
+
+
 def predict(model, net, c, stores, db, records, permute_block_s=None, invalid_frac=None, seed=0):
     st = stores.get(c, db, records, peak_key(net), invalid_frac)
     if NETWORKS[net].get("_kind") == "rr":
@@ -307,7 +319,7 @@ def _inner_score(c, inner, stores, log, fold):
     rows, npar = [], 0
     for i, sp in enumerate(inner):
         model, hist, best_epoch, cc = fit_network(c, "beat_af", stores, sp["train"], sp["val"], seed=c["train"]["seed"],
-                                                  log=lambda *_: None, ckpt_dir=cache / f"ckpt_inner{i}")
+                                                  log=_epoch_log(f"search fold {fold}"), ckpt_dir=cache / f"ckpt_inner{i}")
         npar = n_params(model)
         vs = predict(model, "beat_af", cc, stores, "ltafdb", sp["val"])
         Tc = fit_calibration(vs)
