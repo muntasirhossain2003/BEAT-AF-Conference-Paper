@@ -95,6 +95,7 @@
     "lr": 3e-4,
     "weight_decay": 1e-5,
     "batch_chunks": 32,
+    "batch_ref_window_product_s": 360,
     "steps_per_epoch": 600,
     "max_epochs": 20,
     "min_epochs": 5,

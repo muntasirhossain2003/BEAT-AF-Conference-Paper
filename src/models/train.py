@@ -50,6 +50,12 @@ def train_model(cfg, store, val_store=None, seed=0, epochs=None, log=print, ckpt
     rr_stats = store.fit_rr() if cfg["rr"]["enabled"] else None
     sampler = BalancedChunkSampler(store, cfg["windows"]["K"], seed)
     max_epochs = epochs if epochs is not None else tc["max_epochs"]
+    # Batch size is not part of the blueprint. It is scaled so that batch x K x L (and therefore GPU
+    # memory) stays at the reference setting: a 60-s window with K = 24 must not exhaust the device.
+    ref = tc["batch_ref_window_product_s"]
+    batch = max(4, int(round(tc["batch_chunks"] * min(1.0, ref / (cfg["windows"]["K"] * cfg["windows"]["L_s"])))))
+    infer_windows = max(64, int(round(tc["infer_batch_windows"] * min(1.0, 30.0 / cfg["windows"]["L_s"]))))
+    cfg = dict(cfg, train=dict(tc, infer_batch_windows=infer_windows))
     val_ctx = validation_eval_context(cfg, val_store) if val_store is not None else None
     history, best, best_state, bad, start = [], None, None, 0, 1
     state_file = Path(ckpt_dir) / "train_state.pt" if ckpt_dir else None
@@ -69,7 +75,7 @@ def train_model(cfg, store, val_store=None, seed=0, epochs=None, log=print, ckpt
         model.train()
         t0, sums, gn = time.time(), {}, {}
         for step in range(tc["steps_per_epoch"]):
-            b = _to(sampler.batch(tc["batch_chunks"], rr_stats))
+            b = _to(sampler.batch(batch, rr_stats))
             out = model(b["x"], b["mask"], b["rr"])
             loss, parts, lam = joint_loss(out, b, cfg["loss"])
             if step == tc["steps_per_epoch"] - 1:   # Sec. 8.5 logs gradient norms per epoch
