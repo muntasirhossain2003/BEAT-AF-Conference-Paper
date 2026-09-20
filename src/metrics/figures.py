@@ -339,7 +339,7 @@ def figure2(record, s_base, s_prop, eps_base, eps_prop, tab, out=None, names=("C
     c_base, c_prop = STAGE["temporal"][0], STAGE["decoder"][0]
     fig = plt.figure(figsize=(7.16, 3.35), facecolor="white")
     gs = fig.add_gridspec(5, 1, height_ratios=[0.30, 1.0, 1.0, 0.95, 0.55], hspace=0.42,
-                          left=0.205, right=0.985, top=0.90, bottom=0.115)
+                          left=0.205, right=0.985, top=0.905, bottom=0.235)
     ax = [fig.add_subplot(gs[i]) for i in range(5)]
     for a in ax:
         a.set_facecolor("white")
@@ -396,8 +396,8 @@ def figure2(record, s_base, s_prop, eps_base, eps_prop, tab, out=None, names=("C
     ax[4].axhline(0, color="#b9c0c7", lw=1.4, label="reference")
     ax[4].set_ylim(-1.2 * span, 1.2 * span)
     ax[4].set_ylabel("burden\nerror (pp)", fontsize=6, rotation=0, ha="right", va="center")
-    ax[4].legend(frameon=False, fontsize=5.2, ncol=3, loc="lower left", borderaxespad=0.15,
-                 handlelength=1.8, columnspacing=1.2)
+    ax[4].legend(frameon=False, fontsize=5.2, ncol=3, loc="upper right", bbox_to_anchor=(1.0, -1.55),
+                 borderaxespad=0.0, handlelength=1.8, columnspacing=1.2)
     ax[4].set_xlabel("time (h)", fontsize=6.5)
 
     for a in ax:                                # every row label on the same column
