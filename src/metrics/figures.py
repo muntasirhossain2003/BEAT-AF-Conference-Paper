@@ -61,6 +61,13 @@ def _arrow(ax, xy_from, xy_to, ls="-", lw=0.7, color=EDGE, rad=0.0, shrink=1.5, 
                                 capstyle="butt", connectionstyle=f"arc3,rad={rad}"))
 
 
+def _link(ax, x0, y0, x1, y1, color, lw=0.8, ms=2.0, zorder=4):
+    """Short connector: a line ending in a small marker, for gaps too narrow for a scaled arrow head."""
+    ax.plot([x0, x1], [y0, y1], lw=lw, color=color, zorder=zorder, solid_capstyle="butt")
+    ax.plot([x1], [y1], marker=(3, 0, -90 if x1 > x0 else (90 if x1 < x0 else (0 if y1 > y0 else 180))),
+            ms=ms, color=color, mec=color, zorder=zorder)
+
+
 def _panel_a(ax, cfg, snippet=None):
     """Causal window sequence -> encoder (+ optional RR branch) -> unidirectional GRU -> three heads,
     joint losses and the causal state decoder (Sec. 5.3-5.9), drawn as a flow graph: compact nodes,
@@ -115,9 +122,8 @@ def _panel_a(ax, cfg, snippet=None):
                                     fc=tint, ec=col, lw=0.7, zorder=3))
         ax.text(cx_, 0.756, lab, ha="center", va="center", fontsize=4.8, zorder=4)
     # short connectors drawn as line + marker so no head can spill into a cell
-    for x_from, x_to in ((G[0] + 0.024, cells[0][0] - 0.025), (cells[0][0] + 0.025, cells[1][0] - 0.025)):
-        ax.plot([x_from, x_to], [0.756, 0.756], lw=0.9, color=col, zorder=4, solid_capstyle="butt")
-        ax.plot([x_to], [0.756], marker=">", ms=2.0, color=col, mec=col, zorder=4)
+    for x_from, x_to in ((G[0] + 0.024, cells[0][0] - 0.026), (cells[0][0] + 0.025, cells[1][0] - 0.026)):
+        _link(ax, x_from, 0.756, x_to, 0.756, col, lw=0.9, ms=2.2)
     ax.text(np.mean(G), 0.699, f"hidden {mc['gru_hidden']}, no future windows", ha="center", fontsize=4.6, color=col)
     _arrow(ax, (E[1] + 0.008, PATH_Y), (G[0] - 0.008, PATH_Y), lw=1.3, color=col)
     _arrow(ax, (E[1] + 0.006, 0.540), (G[0] + 0.020, 0.664), ls="--", lw=1.0, color=col, rad=0.22)
@@ -139,11 +145,11 @@ def _panel_a(ax, cfg, snippet=None):
     for c, lab, fc, w in zip(cx, ("non-AF", "U", "AF"), ("white", "#f4f4f4", tint), (0.058, 0.028, 0.036)):
         ax.add_patch(Ellipse((c, 0.724), w, 0.044, fc=fc, ec=col, lw=0.8, zorder=3))
         ax.text(c, 0.724, lab, ha="center", va="center", fontsize=4.5, zorder=4, color=INK)
-    _arrow(ax, (cx[0] + 0.031, 0.724), (cx[1] - 0.016, 0.724), lw=1.0, color=col, shrink=0)
-    _arrow(ax, (cx[1] + 0.016, 0.724), (cx[2] - 0.020, 0.724), lw=1.0, color=col, shrink=0)
+    _link(ax, cx[0] + 0.031, 0.724, cx[1] - 0.017, 0.724, col, lw=0.9, ms=2.2)
+    _link(ax, cx[1] + 0.016, 0.724, cx[2] - 0.021, 0.724, col, lw=0.9, ms=2.2)
     ax.text(np.mean(cx[:2]), 0.757, r"$g^{on}\!\geq\!\theta_{on}$", ha="center", fontsize=4.3, color=col)
-    ax.plot([cx[2], cx[2], cx[0]], [0.701, 0.678, 0.678], lw=1.0, color=col, zorder=2, solid_capstyle="round")
-    _arrow(ax, (cx[0], 0.678), (cx[0], 0.700), lw=1.0, color=col, shrink=0)
+    ax.plot([cx[2], cx[2], cx[0]], [0.701, 0.676, 0.676], lw=0.9, color=col, zorder=2, solid_capstyle="round")
+    _link(ax, cx[0], 0.676, cx[0], 0.6935, col, lw=0.9, ms=2.2)
     ax.text(np.mean(cx), 0.653, r"$g^{off}\!\geq\!\theta_{off}$, then $D_{min}$ / $G_{merge}$",
             ha="center", fontsize=4.3, color=col)
     ax.text(np.mean(D) - 0.002, 0.622, "episodes, onset/offset, burden", ha="center", fontsize=5.0,
@@ -167,13 +173,13 @@ def _panel_a(ax, cfg, snippet=None):
         ax.add_patch(FancyBboxPatch((x0, 0.188), bw, 0.048, boxstyle="round,pad=0.003", fc=tint, ec=col, lw=0.7, zorder=2))
         ax.text(x0 + bw / 2, 0.212, lab, ha="center", va="center", fontsize=4.2, zorder=3, color=INK)
     for x0, x1 in zip(lefts[:-1] + bw, lefts[1:]):
-        _arrow(ax, (x0 + 0.003, 0.212), (x1 - 0.003, 0.212), lw=0.8, color=col, shrink=0)
-    ax.add_patch(plt.Circle((0.424, 0.212), 0.0095, fc="white", ec=col, lw=0.8, zorder=3))
-    ax.text(0.424, 0.212, "+", ha="center", va="center", fontsize=5.2, zorder=4, color=col)
-    _arrow(ax, (lefts[-1] + bw + 0.003, 0.212), (0.4125, 0.212), lw=0.8, color=col, shrink=0)
-    _arrow(ax, (0.030, 0.212), (lefts[0] - 0.003, 0.212), lw=0.8, color=col, shrink=0)
+        _link(ax, x0 + 0.004, 0.212, x1 - 0.008, 0.212, col)
+    ax.add_patch(Ellipse((0.424, 0.212), 0.013, 0.030, fc="white", ec=col, lw=0.8, zorder=3))
+    ax.text(0.424, 0.2125, "+", ha="center", va="center", fontsize=4.8, zorder=4, color=col)
+    _link(ax, lefts[-1] + bw + 0.004, 0.212, 0.4135, 0.212, col)
+    _link(ax, 0.030, 0.212, lefts[0] - 0.008, 0.212, col)
     ax.plot([0.032, 0.032, 0.424], [0.209, 0.138, 0.138], lw=0.8, color=col, zorder=3, solid_capstyle="round")
-    _arrow(ax, (0.424, 0.138), (0.424, 0.2015), lw=0.8, color=col, shrink=0)
+    _link(ax, 0.424, 0.138, 0.424, 0.1935, col)
     ax.text(0.228, 0.114, "skip (1$\\times$1 conv when the shape changes)", fontsize=4.2, ha="center", color="#4a5563")
 
     # --- joint objective
