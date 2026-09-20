@@ -361,7 +361,7 @@ def figure2(record, s_base, s_prop, eps_base, eps_prop, tab, out=None, names=("C
         for x0, x1 in eps:
             a.add_patch(plt.Rectangle((h(x0), -0.30), h(x1) - h(x0), 0.19, color=col, lw=0, clip_on=False))
         a.set(ylim=(-0.34, 1.05), yticks=[0, 0.5, 1])
-        a.set_ylabel(f"{nm}  $p_t$", fontsize=6, rotation=0, ha="right", va="center")
+        a.set_ylabel(f"{nm}, $p_t$", fontsize=6, rotation=0, ha="right", va="center")
         a.text(-0.085, -0.215, "episodes", transform=a.get_yaxis_transform(), fontsize=5.2,
                color=col, va="center", ha="right")
         a.text(0.012, 0.44, f"{len(eps)} decoded episodes", transform=a.transAxes, fontsize=5.6, color=col,
@@ -392,10 +392,12 @@ def figure2(record, s_base, s_prop, eps_base, eps_prop, tab, out=None, names=("C
         m = t > t[0] + 600                      # ignore the start-up transient of a running mean
         err = cum[m] - np.interp(t[m], t_ref, cum_ref)
         span = max(span, float(np.abs(err).max()))
-        ax[4].plot(h(t[m]), err, color=col, lw=0.9, ls=ls)
-    ax[4].axhline(0, color="#b9c0c7", lw=1.4)
+        ax[4].plot(h(t[m]), err, color=col, lw=0.9, ls=ls, label=nm)
+    ax[4].axhline(0, color="#b9c0c7", lw=1.4, label="reference")
     ax[4].set_ylim(-1.2 * span, 1.2 * span)
     ax[4].set_ylabel("burden\nerror (pp)", fontsize=6, rotation=0, ha="right", va="center")
+    ax[4].legend(frameon=False, fontsize=5.2, ncol=3, loc="lower left", borderaxespad=0.15,
+                 handlelength=1.8, columnspacing=1.2)
     ax[4].set_xlabel("time (h)", fontsize=6.5)
 
     for a in ax:                                # every row label on the same column
