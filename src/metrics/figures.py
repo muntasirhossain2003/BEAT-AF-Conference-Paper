@@ -53,10 +53,12 @@ def _box(ax, x, y, w, h, text, fc=FILL, ec=EDGE, fs=6.2, style="round,pad=0.012"
     return x + w, y + h / 2
 
 
-def _arrow(ax, xy_from, xy_to, ls="-", lw=0.7, color=EDGE, rad=0.0, shrink=1.5, zorder=4):
+def _arrow(ax, xy_from, xy_to, ls="-", lw=0.7, color=EDGE, rad=0.0, shrink=1.5, zorder=4, head=None):
+    hw, hl = head or (0.10 + 0.16 * lw, 0.24 + 0.34 * lw)
     ax.annotate("", xy_to, xy_from, zorder=zorder,
-                arrowprops=dict(arrowstyle="-|>,head_width=0.12,head_length=0.28", lw=lw, color=color,
-                                linestyle=ls, shrinkA=shrink, shrinkB=shrink, connectionstyle=f"arc3,rad={rad}"))
+                arrowprops=dict(arrowstyle=f"-|>,head_width={hw},head_length={hl}", lw=lw, color=color,
+                                linestyle=ls, shrinkA=shrink, shrinkB=shrink, joinstyle="miter",
+                                capstyle="butt", connectionstyle=f"arc3,rad={rad}"))
 
 
 def _panel_a(ax, cfg, snippet=None):
@@ -102,8 +104,8 @@ def _panel_a(ax, cfg, snippet=None):
          "\nGAP $\\rightarrow\\ \\mathbf{e}_t$", fs=5.2, fc="white", ec=col, lw=0.9)
     _box(ax, E[0], 0.478, E[1] - E[0], 0.105, "RR branch (optional)\n$g_\\phi(\\mathbf{u}_t)$",
          fs=5.0, fc="white", ec=col, lw=0.7, ls="--")
-    _arrow(ax, (W[1] - 0.003, PATH_Y), (E[0], PATH_Y), lw=0.9, color=col)
-    _arrow(ax, (W[1] - 0.003, 0.552), (E[0], 0.531), ls="--", lw=0.7, color=col)
+    _arrow(ax, (W[1] - 0.003, PATH_Y), (E[0], PATH_Y), lw=1.3, color=col)
+    _arrow(ax, (W[1] - 0.003, 0.552), (E[0], 0.531), ls="--", lw=1.0, color=col)
 
     # --- temporal: unidirectional GRU (Eq. 12)
     col, tint = STAGE["temporal"]
@@ -116,16 +118,16 @@ def _panel_a(ax, cfg, snippet=None):
                                     fc=tint, ec=col, lw=0.6, zorder=3))
         ax.text(cx_, 0.669, ["$h_{t-2S}$", "$h_{t-S}$", "$h_t$"][k], ha="center", va="center", fontsize=4.7, zorder=4)
         if k:
-            _arrow(ax, (cells[k - 1] + 0.020, 0.669), (cx_ - 0.020, 0.669), lw=0.6, color=col, shrink=0)
+            _arrow(ax, (cells[k - 1] + 0.020, 0.669), (cx_ - 0.020, 0.669), lw=0.9, color=col, shrink=0)
     ax.text(np.mean(G), 0.607, "no future windows", ha="center", fontsize=4.8, color=col)
-    _arrow(ax, (E[1], PATH_Y), (G[0], PATH_Y), lw=0.9, color=col)
-    _arrow(ax, (E[1], 0.531), (G[0], 0.628), ls="--", lw=0.7, color=col, rad=0.2)
+    _arrow(ax, (E[1], PATH_Y), (G[0], PATH_Y), lw=1.3, color=col)
+    _arrow(ax, (E[1], 0.531), (G[0], 0.628), ls="--", lw=1.0, color=col, rad=0.2)
 
     # --- heads (Eqs. 13-15)
     col, tint = STAGE["heads"]
     for text, y in (("state $p_t$", 0.795), ("onset $p^{on}_t$", 0.700), ("offset $p^{off}_t$", 0.605)):
         _box(ax, H[0], y - 0.036, H[1] - H[0], 0.072, text, fs=5.3, fc=tint, ec=col, lw=0.8)
-        _arrow(ax, (G[1], PATH_Y), (H[0], y), lw=0.8, color=col, rad=0.06 if y > PATH_Y else -0.06)
+        _arrow(ax, (G[1], PATH_Y), (H[0] - 0.004, y), lw=1.1, color=col, rad=0.05 if y > PATH_Y else -0.05)
 
     # --- decoder (Eqs. 25-27)
     col, tint = STAGE["decoder"]
@@ -137,17 +139,17 @@ def _panel_a(ax, cfg, snippet=None):
     for c, lab, fc, w in zip(cx, ("non-AF", "U", "AF"), ("white", "#f4f4f4", tint), (0.062, 0.030, 0.038)):
         ax.add_patch(Ellipse((c, 0.648), w, 0.050, fc=fc, ec=col, lw=0.7, zorder=3))
         ax.text(c, 0.648, lab, ha="center", va="center", fontsize=4.6, zorder=4, color=INK)
-    _arrow(ax, (cx[0] + 0.032, 0.648), (cx[1] - 0.016, 0.648), lw=0.7, color=col, shrink=0)
-    _arrow(ax, (cx[1] + 0.016, 0.648), (cx[2] - 0.020, 0.648), lw=0.7, color=col, shrink=0)
+    _arrow(ax, (cx[0] + 0.032, 0.648), (cx[1] - 0.016, 0.648), lw=1.0, color=col, shrink=0)
+    _arrow(ax, (cx[1] + 0.016, 0.648), (cx[2] - 0.020, 0.648), lw=1.0, color=col, shrink=0)
     ax.text(np.mean(cx[:2]), 0.688, r"$g^{on}\!\geq\!\theta_{on}$, $K_{on}\times$", ha="center", fontsize=4.3, color=col)
     # offset transition drawn as a clear path under the states, so it crosses nothing
     ax.plot([cx[2], cx[2], cx[0]], [0.623, 0.592, 0.592], lw=0.7, color=col, zorder=2, solid_capstyle="round")
-    _arrow(ax, (cx[0], 0.592), (cx[0], 0.621), lw=0.7, color=col, shrink=0)
+    _arrow(ax, (cx[0], 0.592), (cx[0], 0.621), lw=1.0, color=col, shrink=0)
     ax.text(np.mean(cx), 0.566, r"$g^{off}\!\geq\!\theta_{off}$, $K_{off}\times$", ha="center", fontsize=4.3, color=col)
     ax.text(np.mean(D), 0.524, f"suppress $<D_{{min}}$, merge gaps $<G_{{merge}}$", ha="center", fontsize=4.5, color=INK)
     ax.text(np.mean(D), 0.483, "episodes, onset/offset, burden", ha="center", fontsize=5.0,
             color=col, fontweight="bold")
-    _arrow(ax, (H[1], PATH_Y), (D[0], PATH_Y), lw=0.9, color=col)
+    _arrow(ax, (H[1], PATH_Y), (D[0], PATH_Y), lw=1.3, color=col)
 
     # --- tensor shapes, placed in the gaps between the stages
     for (x0, x1), txt in ((W, f"$(K,2,{n_samp})$"), (E, f"$(K,{mc['encoder_widths'][-1]})$"),
@@ -157,7 +159,8 @@ def _panel_a(ax, cfg, snippet=None):
     # --- expanded residual block
     col, tint = STAGE["encoder"]
     _box(ax, 0.015, 0.055, 0.465, 0.320, "", fc="#fbfdfb", ec=col, lw=0.8, zorder=0)
-    ax.text(0.032, 0.336, "residual block  $\\times$ 4", fontsize=5.4, color=col, fontweight="bold")
+    ax.text(0.032, 0.336, "residual CNN encoder", fontsize=5.8, color=col, fontweight="bold")
+    ax.text(0.215, 0.336, "one residual block, repeated 4 times", fontsize=4.6, color="#4a5563", va="baseline")
     ax.text(0.032, 0.300, f"widths {mc['encoder_widths']}, kernels {mc['encoder_kernels']}, "
                           f"strides {mc['encoder_strides']}", fontsize=4.3, color="#4a5563")
     labels = ["conv $k$", "GN", "GELU", f"drop {mc['dropout']:g}", "conv $k$", "GN"]
@@ -166,13 +169,13 @@ def _panel_a(ax, cfg, snippet=None):
         ax.add_patch(FancyBboxPatch((x0, 0.178), bw, 0.056, boxstyle="round,pad=0.003", fc=tint, ec=col, lw=0.6, zorder=2))
         ax.text(x0 + bw / 2, 0.206, lab, ha="center", va="center", fontsize=4.3, zorder=3, color=INK)
     for x0, x1 in zip(lefts[:-1] + bw, lefts[1:]):
-        _arrow(ax, (x0, 0.206), (x1, 0.206), lw=0.6, color=col, shrink=0)
+        _arrow(ax, (x0, 0.206), (x1, 0.206), lw=0.9, color=col, shrink=0)
     ax.add_patch(plt.Circle((0.434, 0.206), 0.0105, fc="white", ec=col, lw=0.7, zorder=3))
     ax.text(0.434, 0.206, "+", ha="center", va="center", fontsize=5.4, zorder=4, color=col)
-    _arrow(ax, (lefts[-1] + bw, 0.206), (0.423, 0.206), lw=0.6, color=col, shrink=0)
-    _arrow(ax, (0.030, 0.206), (lefts[0], 0.206), lw=0.6, color=col, shrink=0)
+    _arrow(ax, (lefts[-1] + bw, 0.206), (0.423, 0.206), lw=0.9, color=col, shrink=0)
+    _arrow(ax, (0.030, 0.206), (lefts[0], 0.206), lw=0.9, color=col, shrink=0)
     ax.plot([0.032, 0.032, 0.434], [0.203, 0.113, 0.113], lw=0.6, color=col, zorder=3, solid_capstyle="round")
-    _arrow(ax, (0.434, 0.113), (0.434, 0.194), lw=0.6, color=col, shrink=0)
+    _arrow(ax, (0.434, 0.113), (0.434, 0.194), lw=0.9, color=col, shrink=0)
     ax.text(0.233, 0.086, "skip (1$\\times$1 conv when the shape changes)", fontsize=4.3, ha="center", color="#4a5563")
 
     # --- joint objective
@@ -189,7 +192,8 @@ def _panel_a(ax, cfg, snippet=None):
         ax.text(0.534, y, sym, fontsize=5.0, va="center", color=c)
         ax.text(0.600, y, desc, fontsize=4.4, va="center", color="#4a5563")
         ax.text(0.985, y, rf"$\lambda={lam}$", fontsize=4.4, va="center", ha="right", color=col)
-    _arrow(ax, (np.mean(H), 0.569), (0.700, 0.380), ls=":", lw=0.7, color=col, rad=-0.12)
+    _arrow(ax, (np.mean(H), 0.566), (0.706, 0.392), ls=(0, (1.6, 1.6)), lw=0.9, color=col, rad=-0.12,
+           head=(0.16, 0.40), shrink=0)
 
     ax.text(0.0, 1.0, "(a)  BEAT-AF framework", fontsize=7.4, fontweight="bold", color=INK, va="top")
     ax.text(0.999, 0.998, "solid: causal path     dashed: optional     dotted: supervision",
