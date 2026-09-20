@@ -91,9 +91,9 @@ def _panel_a(ax, cfg, snippet=None):
     W, E, G, H, D = (0.015, 0.150), (0.198, 0.340), (0.388, 0.530), (0.578, 0.712), (0.762, 0.995)
     PATH_Y, SHAPE_Y, HEAD_Y = 0.760, 0.586, 0.880
 
-    for (x0, x1), label, key in ((W, "input  (Sec. 5.3)", "input"), (E, "encoder  (5.6)", "encoder"),
-                                 (G, "temporal  (5.6)", "temporal"), (H, "heads  (5.6)", "heads"),
-                                 (D, "decoder  (5.9)", "decoder")):
+    for (x0, x1), label, key in ((W, "input", "input"), (E, "encoder", "encoder"),
+                                 (G, "temporal", "temporal"), (H, "heads", "heads"),
+                                 (D, "decoder", "decoder")):
         ax.text((x0 + x1) / 2, HEAD_Y, label, ha="center", fontsize=5.4, color=STAGE[key][0], fontweight="bold")
 
     # --- input: stack of causal windows ending at the decision time t
@@ -197,12 +197,12 @@ def _panel_a(ax, cfg, snippet=None):
     # --- joint objective
     col, tint = STAGE["loss"]
     _box(ax, 0.505, 0.095, 0.490, 0.250, "", fc=tint, ec=col, lw=0.8, zorder=0)
-    ax.text(0.522, 0.308, "joint objective  (Eq. 23)", fontsize=5.6, color=col, fontweight="bold")
-    terms = [(r"$\mathcal{L}_{state}$", "soft occupancy BCE, Eq. 16", "1", STAGE["heads"][0]),
-             (r"$\mathcal{L}_{tr}$", "focal onset/offset, Eq. 17", f"{lc['lambda_tr']:g}", STAGE["heads"][0]),
-             (r"$\mathcal{L}_{burden}$", "chunk burden Huber, Eq. 19", f"{lc['lambda_B']:g}", STAGE["temporal"][0]),
-             (r"$\mathcal{L}_{topo}$", "total-variation count, Eq. 21", f"{lc['lambda_T']:g}", STAGE["temporal"][0]),
-             (r"$\mathcal{L}_{smooth}$", "stable-region, Eq. 22", f"{lc['lambda_S']:g}", STAGE["temporal"][0])]
+    ax.text(0.522, 0.308, "joint objective", fontsize=5.6, color=col, fontweight="bold")
+    terms = [(r"$\mathcal{L}_{state}$", "soft occupancy BCE", "1", STAGE["heads"][0]),
+             (r"$\mathcal{L}_{tr}$", "focal onset/offset", f"{lc['lambda_tr']:g}", STAGE["heads"][0]),
+             (r"$\mathcal{L}_{burden}$", "chunk burden Huber", f"{lc['lambda_B']:g}", STAGE["temporal"][0]),
+             (r"$\mathcal{L}_{topo}$", "total-variation count", f"{lc['lambda_T']:g}", STAGE["temporal"][0]),
+             (r"$\mathcal{L}_{smooth}$", "stable-region penalty", f"{lc['lambda_S']:g}", STAGE["temporal"][0])]
     for i, (sym, desc, lam, c) in enumerate(terms):
         y = 0.260 - i * 0.036
         ax.text(0.524, y, sym, fontsize=4.9, va="center", color=c)
@@ -210,7 +210,7 @@ def _panel_a(ax, cfg, snippet=None):
         ax.text(0.985, y, rf"$\lambda={lam}$", fontsize=4.3, va="center", ha="right", color=col)
     _dash_arrow(ax, (H[1] - 0.022, 0.649), (0.700, 0.352), col, lw=0.9, ls=(0, (1.6, 1.6)), rad=-0.12)
 
-    ax.text(0.0, 1.0, "(a)  BEAT-AF framework", fontsize=7.4, fontweight="bold", color=INK, va="top")
+    ax.text(0.0, 1.0, "BEAT-AF framework", fontsize=7.4, fontweight="bold", color=INK, va="top")
     ax.text(0.999, 0.998, "solid: causal path     dashed: optional     dotted: supervision",
             fontsize=4.4, ha="right", va="top", color="#5b6670")
 
@@ -265,7 +265,7 @@ def _targets_axes(fig, gs, cfg, t_s, r, q_on, q_off, onset_s, offset_s, rr_t=Non
             ax.axvline(x, color=AF_C, lw=0.6, ls=":")
     for ax in (ax0, ax1):
         ax.set_xticklabels([])
-    ax0.text(0.0, 1.32, "(b)  boundary-aware targets", fontsize=7.4, fontweight="bold", color=INK,
+    ax0.text(0.0, 1.32, "boundary-aware targets", fontsize=7.4, fontweight="bold", color=INK,
              transform=ax0.transAxes, va="bottom")
     ax0.text(b_min / 2, 1.05, "annotated AF episode", fontsize=5.4, ha="center", va="bottom",
              color=AF_C, transform=ax0.get_xaxis_transform())
@@ -298,7 +298,7 @@ def _panel_b(ax, cfg, t_s, r, q_on, q_off, onset_s, offset_s):
     ax.yaxis.label.set_size(6.4)
     ax.legend(frameon=False, fontsize=5.4, loc="center right", handlelength=1.3, borderaxespad=0.1,
               labelspacing=0.25)
-    ax.set_title("(b)  boundary-aware targets", fontsize=7.4, fontweight="bold", loc="left", color=INK, pad=3)
+    ax.set_title("boundary-aware targets", fontsize=7.4, fontweight="bold", loc="left", color=INK, pad=3)
 
 
 def _save(fig, out):
