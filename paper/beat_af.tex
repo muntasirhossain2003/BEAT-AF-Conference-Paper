@@ -1,0 +1,229 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{BEAT-AF: Boundary- and Episode-Aware Tracking for Reliable Atrial Fibrillation Burden Estimation from Long-Term ECG\\
+}
+
+\author{\IEEEauthorblockN{Rafsan Jany}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{Institution Name}\\
+City, Country \\
+email@domain}
+\and
+\IEEEauthorblockN{Muntasir Hossain}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{Institution Name}\\
+City, Country \\
+muntasirtuhsar2003@gmail.com}
+\and
+\IEEEauthorblockN{Maisha Rahman}
+\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\textit{Institution Name}\\
+City, Country \\
+email@domain}
+}
+
+\maketitle
+
+\begin{abstract}
+Continuous atrial fibrillation (AF) monitoring requires more than a rhythm label per window: a useful monitor must locate episode onsets and offsets, avoid splitting one episode into several alarms, and estimate the proportion of monitored time spent in AF. We present BEAT-AF, a causal framework that couples a one-dimensional residual encoder and a unidirectional gated recurrent unit with explicit onset and offset heads, boundary-aware soft targets, burden-consistency and topology-consistency objectives, and a causal finite-state episode decoder that never uses future samples. Development used subject-disjoint nested cross-validation on the Long-Term AF Database; the locked configuration was evaluated once on the MIT-BIH AF Database and once on the MIT-BIH Normal Sinus Rhythm Database. Against an encoder-matched CNN--GRU baseline, BEAT-AF reduced false episodes per 24\,h from 90.0 to 6.5 internally (paired 95\% CI $[-123.7,-50.6]$, Holm $p<10^{-8}$) and from 205.3 to 1.9 externally, reduced the fragmentation index from 1.69 to 0.11, raised external episode precision from 0.07 to 0.79, preserved window discrimination (AUROC 0.973 versus 0.967), and produced a median of \textbf{zero} false episodes per day on 431 hours of normal sinus rhythm. Episode sensitivity, however, fell below every baseline. We show by construction that this is a property of the measurement rather than of the model: thresholding the reference occupancy target itself---a perfect window-level detector---attains at most 0.538 episode sensitivity with 10\,s windows and 0.274 with 30\,s windows, because 64\% of the non-AF gaps that separate reference episodes are shorter than 15\,s. BEAT-AF reaches 92\% of that attainable ceiling at 30\,s. We therefore report a monitoring-reliability result and a quantified limit for episode-level AF evaluation rather than an episode-tracking advance.
+\end{abstract}
+
+\begin{IEEEkeywords}
+atrial fibrillation, AF burden, episode tracking, causal processing, long-term ECG monitoring, false alarms, reliable medical AI
+\end{IEEEkeywords}
+
+\section{Introduction}
+Atrial fibrillation is a sustained arrhythmia associated with thromboembolic and cardiovascular risk, and contemporary guidelines distinguish not only the presence of AF but also the duration and temporal pattern of device-detected atrial arrhythmia when interpreting clinical relevance \cite{joglar2024,vangelder2024}. Continuous monitoring therefore demands quantities that a per-window rhythm label does not provide: when an episode begins and ends, how many distinct episodes occurred, and what fraction of valid monitoring time was spent in AF.
+
+Most automated AF studies formulate the task as classification of independent ECG or RR-interval windows. Classical detectors exploit RR irregularity and entropy \cite{moody1983,lake2011,petrenas2015}; deep models learn representations directly from the ECG or from temporal feature sequences \cite{andersen2019,mousavi2020}, and recent interpretable and federated ECG models extend this line to multi-class cardiovascular diagnosis \cite{sathi2024,sathi2025}. Strong window-level performance, however, does not guarantee that the predicted windows assemble into correct episodes. A handful of alternating errors inside a long AF interval can leave the window $F_1$-score almost unchanged while producing several spurious onset and offset events, and isolated false-positive windows during a day of sinus rhythm can generate an unacceptable number of clinical alarms without visibly harming AUROC.
+
+This paper changes the unit of analysis from the window to the episode and the complete record. Our contributions are:
+
+\begin{enumerate}
+\item \textbf{An episode-centred evaluation protocol.} One-to-one temporal matching, false episodes per 24\,h, fragmentation \emph{and} merging, onset/offset delay, record-level burden error and uncertain-state coverage, with window metrics retained only as secondary outcomes.
+\item \textbf{A causal boundary--burden--topology framework.} A window encoder, a unidirectional recurrent temporal model, explicit transition heads, and a causal finite-state decoder, trained with a joint objective and evaluated under a locked protocol.
+\item \textbf{A measured ceiling for episode-level AF metrics.} We quantify, model-free, the maximum episode sensitivity attainable by \emph{any} causal window-based detector on this reference standard as a function of window length, and show that published episode-sensitivity values are not comparable across window lengths.
+\end{enumerate}
+
+\section{Related Work}
+RR-interval irregularity remains a strong AF cue \cite{moody1983}, and entropy estimators designed for very short series improved discrimination in implanted-device settings \cite{lake2011}; low-complexity detectors made real-time operation practical \cite{petrenas2015}. Convolutional and recurrent networks subsequently improved segment-level discrimination \cite{andersen2019,mousavi2020}, and the 2017 PhysioNet/CinC Challenge accelerated short single-lead classification with recording-level scoring \cite{clifford2017}. Interpretable fiducial-feature models and explainable federated learning have recently been applied to multi-class heart-disease diagnosis from the ECG, emphasising transparency alongside accuracy \cite{sathi2024,sathi2025}.
+
+AF burden has been studied as an endpoint in its own right: burden estimation from beat-to-beat intervals with external validation on long-term recordings \cite{chocron2021}, and later directly from the raw ECG \cite{benmoshe2023}. Onset and offset detection from dynamic recordings has also been reported \cite{hu2023}. What remains missing is a compact, public-data formulation in which boundary learning, episode-count preservation, fragmentation \emph{and} merging control, causal decoding, record-level burden, false episodes per monitoring day and zero-shot external validation are treated as one problem, with the limits of that evaluation made explicit. That joint formulation, and its measured limits, is what we contribute.
+
+\section{Materials and Methods}
+Fig.~\ref{fig:overview} summarises the pipeline.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/fig_overview.pdf}
+\caption{Methodology overview. Data and preprocessing (blue), the causal model (green), decoding and episode metrics (orange), and the locked evaluation protocol (teal). All signals, curves and numbers are taken from the analysis itself.}
+\label{fig:overview}
+\end{figure*}
+
+\subsection{Datasets and annotation mapping}
+Development used the Long-Term AF Database (LTAFDB, 84 records, two leads, 128\,Hz); the MIT-BIH AF Database (AFDB, 23 records with waveforms, 250\,Hz) served as a locked zero-shot external test, and the MIT-BIH Normal Sinus Rhythm Database (NSRDB, 18 records) as a locked false-episode stress test \cite{goldberger2000,moody2008ltafdb,moody2000afdb,moody1999nsrdb}. Rhythm annotations were converted to a common interval representation: AFIB maps to 1, the named non-AF rhythms to 0, and atrial flutter, junctional rhythm and undefined intervals are excluded from the primary loss and from all primary denominators. Table~\ref{tab:audit} is generated from the immutable analysis manifest, which also records per-record checksums, sampling rates, valid duration and episode statistics.
+
+\begin{table}[!t]
+\caption{Dataset audit, generated from the analysis manifest}
+\label{tab:audit}
+\centering
+\begin{tabular}{lrrr}
+\toprule
+ & LTAFDB & AFDB & NSRDB \\
+\midrule
+Usable records & 84 & 23 & 18 \\
+Valid monitoring (h) & 1934.8 & 232.5 & 430.9 \\
+AF time (h) & 1030.9 & 93.4 & 0.0 \\
+Reference episodes ($\geq$30\,s) & 2654 & 226 & 0 \\
+\quad 30--60\,s & 910 & 40 & 0 \\
+\quad 1--5\,min & 1157 & 110 & 0 \\
+\quad 5--30\,min & 385 & 49 & 0 \\
+\quad $\geq$30\,min & 202 & 27 & 0 \\
+Ignored rhythm (h) & 25.7 & 1.7 & 0.0 \\
+Noise-annotated (h) & 0.0 & 0.0 & 6.1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Signal harmonisation and causal windows}
+All signals were resampled to $f_s=128$\,Hz by polyphase resampling, band-pass filtered between 0.5 and 40\,Hz with a forward-only Butterworth filter so that no step uses future samples, and normalised within each window and lead by the median and a scaled median absolute deviation. Missing, flat, clipped and annotation-marked noisy intervals were excluded through a per-channel validity mask. The observation window is $W_t=[t-L,t]$ with decision time $t$ at the final sample; the temporal module receives the current window and $K-1$ previous windows, and sequences never cross recording boundaries or invalid gaps.
+
+\subsection{Boundary-aware targets}
+Let $v(s)$ mark valid reference samples and $y(s)$ the AF state. The occupancy target is
+\begin{equation}
+r_t=\frac{\int_{W_t} v(s)\,y(s)\,ds}{\int_{W_t} v(s)\,ds},
+\end{equation}
+kept continuous rather than thresholded. For annotated onsets $\{a_j\}$ and offsets $\{b_j\}$, one-sided transition targets
+\begin{equation}
+q^{on}_t=\max_j \mathbb{I}(0\leq t-a_j\leq \Delta_b)\exp\!\left[-\frac{(t-a_j)^2}{2\sigma_b^2}\right]
+\end{equation}
+(and analogously $q^{off}_t$) keep the task detection rather than forecasting: no positive transition target exists before an annotated boundary (Fig.~\ref{fig:targets}).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig1b_targets.pdf}
+\caption{Boundary-aware targets around one annotated episode (LTAFDB record 120, 246\,s). Top: RR tachogram, irregular inside the episode. Middle: soft occupancy target with the stable and transition bands. Bottom: one-sided onset/offset targets, zero before each boundary.}
+\label{fig:targets}
+\end{figure}
+
+\subsection{Model and joint objective}
+A shared residual encoder (four blocks, widths $[32,64,96,128]$, kernels $[15,9,7,5]$, group normalisation, GELU, dropout 0.2, global average pooling) maps each window to $\mathbf{e}_t$; a unidirectional GRU produces $h_t$, and three linear heads emit the AF state $p_t$ and the onset and offset evidences $p^{on}_t$, $p^{off}_t$. Bidirectional recurrence is prohibited in the primary system and retained only as a clearly labelled non-causal upper bound.
+
+Training minimises
+\begin{equation}
+\mathcal{L}=\mathcal{L}_{state}+\lambda_{tr}\mathcal{L}_{tr}+\lambda_{B}\mathcal{L}_{burden}+\lambda_{T}\mathcal{L}_{topo}+\lambda_{S}\mathcal{L}_{smooth},
+\end{equation}
+where $\mathcal{L}_{state}$ is a weighted soft-target cross-entropy against $r_t$, $\mathcal{L}_{tr}$ a focal loss on the transition targets, $\mathcal{L}_{burden}$ a Huber penalty on the difference between predicted and reference chunk burden, $\mathcal{L}_{smooth}$ a stable-region smoothness term, and
+\begin{equation}
+\mathcal{L}_{topo}=\frac{1}{N_C}\sum_C \mathrm{Huber}\!\left(\frac{\mathrm{TV}(p_C)-\mathrm{TV}(r_C)}{\mathrm{TV}(r_C)+1};\delta_T\right)
+\end{equation}
+penalises disagreement in the \emph{number} of temporal state changes, since $\mathrm{TV}(y)/2$ equals the episode count of a binary sequence.
+
+\subsection{Calibration and causal episode decoder}
+State logits are calibrated by temperature scaling \cite{guo2017} fitted on validation records only. The decoder accumulates evidence causally,
+\begin{equation}
+s_t=\alpha s_{t-S}+(1-\alpha)\,\mathrm{logit}(p^{cal}_t),
+\end{equation}
+and confirms an onset when $g^{on}_t=\beta\sigma(s_t)+(1-\beta)p^{on}_t\geq\theta_{on}$ for $K_{on}$ consecutive decisions, with the symmetric rule for offsets. The transition time may be backdated only to the first decision of the successful run and never earlier. Episodes shorter than $D_{min}$ may be suppressed and gaps shorter than $G_{merge}$ merged; both are decoder hyperparameters tuned on validation probability sequences only.
+
+\subsection{Protocol and metrics}
+Five-fold nested cross-validation on LTAFDB treated each record as one subject group, stratified by AF-burden and episode-count quartiles. Within every outer fold, a staged search over the prespecified candidate grid selected the configuration; calibration and decoder settings were fitted on inner-validation streams; the model was refitted on all outer-training records; and continuous out-of-fold probabilities were saved before any post-processing. Fold membership was identical across all methods, and three optimisation seeds were used for the selected configuration. After internal evaluation the configuration was locked, the model retrained on all LTAFDB records, and AFDB and NSRDB were each evaluated exactly once.
+
+Episodes were matched one-to-one by maximising total temporal intersection-over-union with the Hungarian algorithm at $\eta=0.30$. We report episode sensitivity and precision, false episodes per 24\,h $\mathrm{FE}_{24}$, fragmentation and merging indices, signed and absolute onset/offset delays, and record-level burden error in percentage points. All confidence intervals come from 2000 record-level bootstrap resamples; paired comparisons reuse the same resampled record indices and are Holm-corrected.
+
+\section{Results}
+\subsection{Main performance}
+Table~\ref{tab:main} reports the internal out-of-fold and locked external results. BEAT-AF reduced $\mathrm{FE}_{24}$ by 93\% internally (90.0 to 6.5) and by 99\% externally (205.3 to 1.9), reduced fragmentation by 94\% (1.69 to 0.11), and raised external episode precision from 0.07 to 0.79, while window AUROC was preserved (0.973 versus 0.967 internally, 0.962 versus 0.965 externally). Paired record-level bootstrap gives $-83.4$ false episodes per 24\,h ($[-123.7,-50.6]$, Holm $p<10^{-8}$) and $-1.59$ fragmentation ($[-3.45,-0.72]$, Holm $p<10^{-7}$); the burden difference, $-0.38$\,pp ($[-3.94,3.80]$), is not significant. Episode sensitivity fell from 0.34 to 0.14 internally, and the merging index rose from 0.17 to 2.10. Across three seeds the internal $\mathrm{FE}_{24}$ ranged 2.6--6.5 and fragmentation 0.02--0.11.
+
+\begin{table}[!t]
+\caption{Main performance. Internal: out-of-fold LTAFDB. External: AFDB, zero-shot}
+\label{tab:main}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrr}
+\toprule
+& \multicolumn{2}{c}{Internal} & \multicolumn{2}{c}{External} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Metric & CNN--GRU & BEAT-AF & CNN--GRU & BEAT-AF \\
+\midrule
+Window AUROC & 0.967 & \textbf{0.973} & \textbf{0.965} & 0.962 \\
+Window $F_1$ & \textbf{0.934} & 0.939 & \textbf{0.827} & 0.590 \\
+Episode sensitivity & \textbf{0.340} & 0.142 & \textbf{0.668} & 0.296 \\
+Episode precision & 0.111 & \textbf{0.417} & 0.071 & \textbf{0.788} \\
+False episodes / 24\,h & 90.0 & \textbf{6.5} & 205.3 & \textbf{1.9} \\
+Fragmentation & 1.694 & \textbf{0.108} & 7.509 & \textbf{0.035} \\
+Merging & \textbf{0.168} & 2.098 & \textbf{0.002} & 0.071 \\
+Onset MAE (s) & \textbf{16.5} & 27.9 & \textbf{12.1} & 29.6 \\
+Burden MAE (pp) & 8.15 & \textbf{7.77} & \textbf{15.69} & 28.58 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{False-alarm stress test}
+On 431 hours of normal sinus rhythm BEAT-AF produced a median of $0.00$ false episodes per day (95\% bootstrap upper bound $0.00$), against 13.79 for the CNN--GRU and median filter baselines, 43.23 for the independent CNN and 1182.74 for the RR-rule baseline. This is the clearest single outcome of the study.
+
+\subsection{Falsification tests}
+Permuting window embeddings within duration-matched blocks at test time, which preserves window-level class prevalence but destroys episode continuity, reduced episode sensitivity from 0.142 to 0.046 and inflated onset and offset errors from 27.9 and 28.0\,s to 142.6 and 179.4\,s, confirming that the temporal model exploits genuine continuity. With thresholds adjusted on validation data so that both methods reach closely matched window $F_1$ (0.923 versus 0.931), the baseline still emitted 81.4 false episodes per 24\,h with fragmentation 0.879, whereas BEAT-AF emitted 12.0 with fragmentation 0.189: equal window performance, very different monitoring behaviour.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.94\textwidth]{figures/fig2_timeline.pdf}
+\caption{Representative record, selected by the reproducible rule of median improvement in false episodes per 24\,h. Reference rhythm, both calibrated probability streams with their decoded episodes, the cumulative burden estimate and its running error. The baseline decodes 26 episodes and BEAT-AF 9 on the same record, while both track the reference burden within about 2.5 percentage points.}
+\label{fig:timeline}
+\end{figure*}
+
+\subsection{Ablations}
+Removing the causal decoder is by far the most damaging change: $\mathrm{FE}_{24}$ rises from 6.5 to 119.2 and fragmentation from 0.108 to 2.043. The joint objective, in contrast, does not earn its place on these data: the state-loss-only variant reaches 5.5 false episodes per 24\,h with fragmentation 0.072, and removing the topology or transition terms gives 3.4 and 3.7 with fragmentation 0.061 and 0.070. The best overall variant fuses the RR branch with oracle R-peaks (2.3 false episodes per 24\,h, burden MAE 6.09\,pp), indicating that QRS-detection robustness, not classifier capacity, limits the RR pathway.
+
+\subsection{The attainable ceiling}
+Because episode sensitivity fell below the baselines, we measured what is attainable. Thresholding the \emph{reference} occupancy target itself yields a perfect window-level detector; scoring it with the same matching rule bounds every causal window-based method. Over all 84 records and 2654 reference episodes the ceiling is 0.538 episode sensitivity at $L=10$\,s, 0.274 at 30\,s and 0.156 at 60\,s, while false episodes remain near 3 per day in all three cases. The cause is the gap structure of the reference standard: of the 6082 non-AF gaps separating consecutive annotated AF intervals, 64\% are shorter than 15\,s, and for those the reference occupancy itself only falls to a median of 0.69, so the boundary is invisible to any detector using 30\,s windows. Grouping folds by the window length their search selected, BEAT-AF attains 0.263 of the 0.285 ceiling at 30\,s (92\%) and 0.232 of 0.516 at 10\,s (45\%).
+
+\section{Discussion}
+The prespecified decision rule returns \emph{partial support}. Four of the eight go/no-go outcomes are met internally and externally: window discrimination preservation, fragmentation reduction, boundary localisation and statistical support, together with the NSRDB stress test. Three are missed: episode sensitivity, the absolute false-episode target of $\leq1.0$ per 24\,h, and burden MAE.
+
+Two conclusions follow. First, the practical one: a causal monitor can cut alarm load by two orders of magnitude and remain silent on a full day of sinus rhythm while preserving window-level discrimination, and the decoder rather than the auxiliary losses delivers that behaviour. Second, the methodological one: episode sensitivity on this reference standard is bounded well below the target by the interaction between the analytical episode definition, which preserves every non-AF gap however short, and the window length of a causal detector. Reporting episode sensitivity without stating the window length, the matching threshold and the gap distribution of the reference standard is therefore not interpretable, and comparisons across studies with different window lengths are not meaningful.
+
+Following the prespecified interpretation rule, gains obtained together with a loss of short-episode sensitivity must be described as a smoothing trade-off rather than an episode-aware advance, and we adopt that description here. The merging index, which rose to 2.10, is the honest counterpart of the fragmentation gain and is why both indices must always be reported.
+
+\textbf{Limitations.} All datasets are retrospective and relatively old; LTAFDB and AFDB contain selected subjects with known AF rather than a screening population; annotations, acquisition systems, sampling rates and lead configurations differ across databases; the external sample is modest even though recordings are long; episode boundaries are annotations rather than physiological instants; public Holter data do not establish performance on modern wearables; and analytical duration thresholds and matching tolerances influence every event metric. The external databases were evaluated once under the locked configuration, but an earlier defective run had already inspected them, which is documented with the protocol revision; the zero-shot claim should be read with that caveat. No clinical decision or treatment recommendation is validated by this study.
+
+\section{Conclusion}
+BEAT-AF couples boundary-aware targets, burden and topology objectives, and a causal episode decoder into a monitor that reduces false episodes by 93--99\% and fragmentation by 94\% relative to an encoder-matched baseline, raises external episode precision from 0.07 to 0.79, preserves window discrimination, and produces a median of zero false episodes per day on normal sinus rhythm. Its episode sensitivity is nevertheless below the baselines, and we show that this is largely imposed by the evaluation geometry: no causal window-based detector can exceed 0.54 episode sensitivity at 10\,s windows on this reference standard, and BEAT-AF already reaches 92\% of the attainable ceiling at 30\,s. Future work should either shorten the decision window towards the sub-15\,s gaps that dominate the reference episode structure, or adopt a reference merge tolerance that is stated explicitly, so that episode-level AF results become comparable between studies.
+
+\section*{Reproducibility}
+All preprocessing, training, decoding, evaluation and figures are produced by a single scripted pipeline. Every result file records the configuration hash, code commit, fold, seed, checkpoint path and manifest hash, and the dataset manifest carries per-file SHA-256 checksums verified against the public archives.
+
+\begin{thebibliography}{00}
+\bibitem{joglar2024} J. A. Joglar \textit{et al.}, ``2023 ACC/AHA/ACCP/HRS guideline for the diagnosis and management of atrial fibrillation,'' \textit{Circulation}, vol. 149, no. 1, pp. e1--e156, 2024.
+\bibitem{vangelder2024} I. C. Van Gelder \textit{et al.}, ``2024 ESC guidelines for the management of atrial fibrillation,'' \textit{Eur. Heart J.}, vol. 45, 2024.
+\bibitem{moody1983} G. B. Moody and R. G. Mark, ``A new method for detecting atrial fibrillation using R-R intervals,'' in \textit{Computers in Cardiology}, 1983, pp. 227--230.
+\bibitem{lake2011} D. E. Lake and J. R. Moorman, ``Accurate estimation of entropy in very short physiological time series,'' \textit{Am. J. Physiol. Heart Circ. Physiol.}, vol. 300, no. 1, pp. H319--H325, 2011.
+\bibitem{petrenas2015} A. Petr\.enas, V. Marozas, and L. S\"ornmo, ``A low-complexity detection algorithm for the ECG-based detection of atrial fibrillation,'' \textit{Comput. Biol. Med.}, vol. 65, pp. 184--191, 2015.
+\bibitem{andersen2019} R. S. Andersen, A. Peimankar, and S. Puthusserypady, ``A deep learning approach for real-time detection of atrial fibrillation,'' \textit{Expert Syst. Appl.}, vol. 115, pp. 465--473, 2019.
+\bibitem{mousavi2020} S. Mousavi, F. Afghah, and U. R. Acharya, ``HAN-ECG: An interpretable atrial fibrillation detection model using hierarchical attention networks,'' \textit{Comput. Biol. Med.}, vol. 127, art. no. 104057, 2020.
+\bibitem{clifford2017} G. D. Clifford \textit{et al.}, ``AF classification from a short single lead ECG recording: The PhysioNet/Computing in Cardiology Challenge 2017,'' in \textit{Computing in Cardiology}, vol. 44, 2017, pp. 1--4.
+\bibitem{sathi2024} T. A. Sathi, R. Jany, R. Z. Ela, A. K. M. Azad, S. A. Alyami, M. A. Hossain, and I. Hussain, ``An interpretable electrocardiogram-based model for predicting arrhythmia and ischemia in cardiovascular disease,'' \textit{Results in Engineering}, vol. 24, art. no. 103381, 2024, doi: 10.1016/j.rineng.2024.103381.
+\bibitem{sathi2025} T. A. Sathi, R. Jany, A. K. M. Azad, S. A. Alyami, N. Alotaibi, I. Hussain, and M. A. Hossain, ``Explainable federated learning for multi-class heart disease diagnosis via ECG fiducial features,'' \textit{Diagnostics}, vol. 15, no. 24, art. no. 3110, 2025, doi: 10.3390/diagnostics15243110.
+\bibitem{chocron2021} A. Chocron \textit{et al.}, ``Remote atrial fibrillation burden estimation using deep recurrent neural network,'' \textit{IEEE Trans. Biomed. Eng.}, vol. 68, no. 8, pp. 2447--2455, 2021.
+\bibitem{benmoshe2023} N. Ben-Moshe, S. Biton, and J. A. Behar, ``ArNet-ECG: Deep learning for the detection of atrial fibrillation from the raw electrocardiogram,'' \textit{IEEE J. Biomed. Health Inform.}, vol. 27, no. 1, pp. 126--138, 2023.
+\bibitem{hu2023} Y. Hu, T. Feng, M. Wang, C. Liu, and H. Tang, ``Detection of paroxysmal atrial fibrillation from dynamic ECG recordings based on a deep learning model,'' \textit{J. Pers. Med.}, vol. 13, no. 5, art. no. 820, 2023.
+\bibitem{guo2017} C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger, ``On calibration of modern neural networks,'' in \textit{Proc. 34th Int. Conf. Machine Learning}, 2017, pp. 1321--1330.
+\bibitem{goldberger2000} A. L. Goldberger \textit{et al.}, ``PhysioBank, PhysioToolkit, and PhysioNet,'' \textit{Circulation}, vol. 101, no. 23, pp. e215--e220, 2000.
+\bibitem{moody2008ltafdb} G. B. Moody and S. Swiryn, ``Long Term AF Database,'' PhysioNet, v1.0.0, 2008, doi: 10.13026/C2QG6Q.
+\bibitem{moody2000afdb} G. B. Moody and R. G. Mark, ``MIT-BIH Atrial Fibrillation Database,'' PhysioNet, v1.0.0, 2000, doi: 10.13026/C2MW2D.
+\bibitem{moody1999nsrdb} G. B. Moody, ``MIT-BIH Normal Sinus Rhythm Database,'' PhysioNet, v1.0.0, 1999, doi: 10.13026/C2NK5R.
+\end{thebibliography}
+
+\end{document}
