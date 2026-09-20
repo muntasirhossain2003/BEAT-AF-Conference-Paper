@@ -68,6 +68,18 @@ def _link(ax, x0, y0, x1, y1, color, lw=0.8, ms=2.0, zorder=4):
             ms=ms, color=color, mec=color, zorder=zorder)
 
 
+def _dash_arrow(ax, xy_from, xy_to, color, lw=1.0, ls=(0, (3, 2)), rad=0.0, zorder=4):
+    """Dashed/dotted connector with a solid head: a dashed arrow style breaks the head into fragments,
+    so the shaft is drawn as a dashed curve and only the tip as a solid arrow."""
+    p0, p1 = np.asarray(xy_from, float), np.asarray(xy_to, float)
+    d = p1 - p0
+    ctrl = (p0 + p1) / 2 + rad * np.array([-d[1], d[0]])
+    t = np.linspace(0, 1, 160)[:, None]
+    pts = (1 - t) ** 2 * p0 + 2 * (1 - t) * t * ctrl + t ** 2 * p1
+    ax.plot(pts[:-6, 0], pts[:-6, 1], lw=lw, ls=ls, color=color, zorder=zorder, solid_capstyle="butt")
+    _arrow(ax, pts[-10], pts[-1], lw=lw, color=color, shrink=0, zorder=zorder)
+
+
 def _panel_a(ax, cfg, snippet=None):
     """Causal window sequence -> encoder (+ optional RR branch) -> unidirectional GRU -> three heads,
     joint losses and the causal state decoder (Sec. 5.3-5.9), drawn as a flow graph: compact nodes,
@@ -109,7 +121,7 @@ def _panel_a(ax, cfg, snippet=None):
     _box(ax, E[0], 0.482, E[1] - E[0], 0.092, "RR branch (optional)\n$g_\\phi(\\mathbf{u}_t)$",
          fs=4.9, fc="white", ec=col, lw=0.8, ls="--")
     _arrow(ax, (W[1] + 0.004, PATH_Y), (E[0] - 0.005, PATH_Y), lw=1.3, color=col, shrink=0.4)
-    _arrow(ax, (W[1] + 0.006, 0.688), (E[0] + 0.030, 0.580), ls="--", lw=1.0, color=col, rad=-0.22, shrink=0.4)
+    _dash_arrow(ax, (W[1] + 0.006, 0.688), (E[0] + 0.030, 0.580), col, lw=1.0, rad=-0.22)
 
     # --- temporal: unidirectional GRU (Eq. 12)
     col, tint = STAGE["temporal"]
@@ -126,7 +138,7 @@ def _panel_a(ax, cfg, snippet=None):
         _link(ax, x_from, 0.756, x_to, 0.756, col, lw=0.9, ms=2.2)
     ax.text(np.mean(G), 0.699, f"hidden {mc['gru_hidden']}, no future windows", ha="center", fontsize=4.6, color=col)
     _arrow(ax, (E[1] + 0.008, PATH_Y), (G[0] - 0.005, PATH_Y), lw=1.3, color=col, shrink=0.4)
-    _arrow(ax, (E[1] + 0.006, 0.540), (G[0] + 0.020, 0.666), ls="--", lw=1.0, color=col, rad=0.22, shrink=0.4)
+    _dash_arrow(ax, (E[1] + 0.006, 0.540), (G[0] + 0.020, 0.666), col, lw=1.0, rad=0.22)
 
     # --- heads (Eqs. 13-15)
     col, tint = STAGE["heads"]
@@ -196,8 +208,7 @@ def _panel_a(ax, cfg, snippet=None):
         ax.text(0.524, y, sym, fontsize=4.9, va="center", color=c)
         ax.text(0.588, y, desc, fontsize=4.3, va="center", color="#4a5563")
         ax.text(0.985, y, rf"$\lambda={lam}$", fontsize=4.3, va="center", ha="right", color=col)
-    _arrow(ax, (H[0] + 0.030, 0.653), (0.690, 0.352), ls=(0, (1.6, 1.6)), lw=0.9, color=col, rad=-0.18,
-           head=(0.16, 0.40), shrink=0)
+    _dash_arrow(ax, (H[1] - 0.022, 0.649), (0.700, 0.352), col, lw=0.9, ls=(0, (1.6, 1.6)), rad=-0.12)
 
     ax.text(0.0, 1.0, "(a)  BEAT-AF framework", fontsize=7.4, fontweight="bold", color=INK, va="top")
     ax.text(0.999, 0.998, "solid: causal path     dashed: optional     dotted: supervision",
