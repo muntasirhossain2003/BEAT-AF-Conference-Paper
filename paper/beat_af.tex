@@ -158,6 +158,15 @@ Episodes were matched one-to-one by maximising total temporal intersection-over-
 \subsection{Main performance}
 Table~\ref{tab:main} reports the internal out-of-fold and locked external results. BEAT-AF reduced $\mathrm{FE}_{24}$ by 93\% internally (90.0 to 6.5) and by 99\% externally (205.3 to 1.9), reduced fragmentation by 94\% (1.69 to 0.11), and raised external episode precision from 0.07 to 0.79, while window AUROC was preserved (0.973 versus 0.967 internally, 0.962 versus 0.965 externally). Paired record-level bootstrap gives $-83.4$ false episodes per 24\,h ($[-123.7,-50.6]$, Holm $p<10^{-8}$) and $-1.59$ fragmentation ($[-3.45,-0.72]$, Holm $p<10^{-7}$); the burden difference, $-0.38$\,pp ($[-3.94,3.80]$), is not significant. Episode sensitivity fell from 0.34 to 0.14 internally, and the merging index rose from 0.17 to 2.10. Across three seeds the internal $\mathrm{FE}_{24}$ ranged 2.6--6.5 and fragmentation 0.02--0.11.
 
+Fig.~\ref{fig:evidence} shows the three measurements that carry this claim. Sweeping the decoder threshold moves each method along its own curve without bringing them together (panel a): the two operate in disjoint regimes, BEAT-AF below 10 false episodes per 24\,h at episode sensitivity near 0.15, the baseline above 60 at sensitivity near 0.33, so no threshold makes one behave like the other. Record-level burden agreement (panel b) improves in bias, $-0.6$ against $-2.7$\,pp, with limits of agreement of comparable width, which is consistent with the non-significant paired difference: burden is where the two methods agree most. The separation is instead concentrated in episode structure (panel c), and it widens with episode duration: fragmentation falls from 0.10 to below 0.01 for 30--60\,s episodes and from 18.37 to 1.32 for episodes longer than 30 minutes, where a long reference episode gives a window-level detector the most opportunity to break it into several alarms.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig3_novelty_evidence.pdf}
+\caption{Novelty evidence, internal out-of-fold LTAFDB. (a) False episodes per 24\,h against episode sensitivity as the decoder threshold is swept; note the logarithmic ordinate. (b) Bland--Altman agreement for record-level AF burden, with bias and 95\% limits of agreement. (c) Fragmentation index by reference episode duration, logarithmic ordinate so that the near-zero bars remain visible.}
+\label{fig:evidence}
+\end{figure*}
+
 \begin{table}[!t]
 \caption{Main performance. Internal: out-of-fold LTAFDB. External: AFDB, zero-shot}
 \label{tab:main}
