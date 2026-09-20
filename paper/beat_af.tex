@@ -16,21 +16,24 @@
 }
 
 \author{\IEEEauthorblockN{Rafsan Jany}
-\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\IEEEauthorblockA{\textit{Dept. of Computer Science}\\
+\textit{and Engineering}\\
 \textit{Institution Name}\\
-City, Country \\
+City, Country\\
 email@domain}
 \and
 \IEEEauthorblockN{Muntasir Hossain}
-\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\IEEEauthorblockA{\textit{Dept. of Computer Science}\\
+\textit{and Engineering}\\
 \textit{Institution Name}\\
-City, Country \\
+City, Country\\
 muntasirhossain2003@gmail.com}
 \and
 \IEEEauthorblockN{Maisha Rahman}
-\IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
+\IEEEauthorblockA{\textit{Dept. of Computer Science}\\
+\textit{and Engineering}\\
 \textit{Institution Name}\\
-City, Country \\
+City, Country\\
 email@domain}
 }
 
@@ -63,14 +66,22 @@ RR-interval irregularity remains a strong AF cue \cite{moody1983}, and entropy e
 AF burden has been studied as an endpoint in its own right: burden estimation from beat-to-beat intervals with external validation on long-term recordings \cite{chocron2021}, and later directly from the raw ECG \cite{benmoshe2023}. Onset and offset detection from dynamic recordings has also been reported \cite{hu2023}. What remains missing is a compact, public-data formulation in which boundary learning, episode-count preservation, fragmentation \emph{and} merging control, causal decoding, record-level burden, false episodes per monitoring day and zero-shot external validation are treated as one problem, with the limits of that evaluation made explicit. That joint formulation, and its measured limits, is what we contribute.
 
 \section{Materials and Methods}
-Fig.~\ref{fig:overview} summarises the pipeline.
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.86\textwidth]{figures/fig_overview.pdf}
-\caption{Methodology overview. Data and preprocessing (blue), the causal model (green), decoding and episode metrics (orange), and the locked evaluation protocol (teal). All signals, curves and numbers are taken from the analysis itself.}
-\label{fig:overview}
+\includegraphics[width=0.98\textwidth]{figures/fig1a_framework.pdf}
+\caption{The BEAT-AF framework. A causal stack of $K$ past windows is embedded by a residual CNN, summarised by a unidirectional GRU, and read out by state, onset and offset heads; a causal finite-state decoder converts the calibrated stream into episodes, boundaries and record-level burden. Solid arrows are the causal path, dashed the optional RR branch, dotted the supervision. Insets: the residual block, and the five terms of the joint objective with their weights.}
+\label{fig:framework}
 \end{figure*}
+
+\subsection{Problem formulation and the failure modes it targets}
+Let a recording be a continuous two-lead ECG with an accompanying validity mask. At every decision time $t$ the system must output an AF occupancy estimate that is a function of samples at or before $t$ only; from that stream it must emit a list of episodes with explicit onsets and offsets, and a record-level AF burden, defined as the fraction of \emph{valid} monitored time spent in AF. The unit of analysis is therefore the episode and the record, not the window.
+
+The reason this matters is that a fixed window confusion matrix is compatible with very different monitoring behaviour. Consider one true episode of duration $D$ spanned by $M$ windows, of which a detector labels $M-2$ correctly. If the two errors are adjacent, minimal smoothing leaves one coherent episode. If they are separated, the same two errors split the episode into three predicted episodes with three onsets and three offsets. Window sensitivity is identical in both cases; alarm count and episode topology are not. Four failure modes follow, and each is measured explicitly in this work: (i) \emph{boundary error}, onset and offset delays that aggregate window metrics hide; (ii) \emph{fragmentation and merging}, one true episode becoming several predictions or several episodes collapsing into one; (iii) \emph{burden distortion}, comparable $F_1$-scores coexisting with materially different record-level burden errors; and (iv) \emph{alarm burden}, isolated false-positive windows generating clinically disruptive false episodes across a day of sinus rhythm.
+
+A second measurement issue follows from the same structure. Overlapping windows are strongly serially correlated, so treating them as independent test samples yields confidence intervals that are too narrow and lets a large number of near-duplicate samples dominate a result. All inference in this paper is therefore resampled at the record level.
+
+Our hypothesis is that a detector trained only for window discrimination does not necessarily preserve episode boundaries, episode count or record-level burden, and that joint boundary, burden and topology constraints followed by a causal episode decoder can reduce these failures without materially degrading window-level discrimination. The design is deliberately lightweight: the primary comparison holds the window encoder approximately constant, so that any difference is attributable to the episode-aware objectives and the decoder rather than to capacity. A result showing little change in AUROC alongside a large reduction in false episodes, fragmentation or burden error is precisely the outcome the hypothesis predicts. Fig.~\ref{fig:framework} summarises the resulting pipeline, and every dataset role below is fixed in advance of any external evaluation.
 
 \subsection{Datasets and annotation mapping}
 Development used the Long-Term AF Database (LTAFDB, 84 records, two leads, 128\,Hz); the MIT-BIH AF Database (AFDB, 23 records with waveforms, 250\,Hz) served as a locked zero-shot external test, and the MIT-BIH Normal Sinus Rhythm Database (NSRDB, 18 records) as a locked false-episode stress test \cite{goldberger2000,moody2008ltafdb,moody2000afdb,moody1999nsrdb}. Rhythm annotations were converted to a common interval representation: AFIB maps to 1, the named non-AF rhythms to 0, and atrial flutter, junctional rhythm and undefined intervals are excluded from the primary loss and from all primary denominators. Table~\ref{tab:audit} is generated from the immutable analysis manifest, which also records per-record checksums, sampling rates, valid duration and episode statistics.
@@ -175,7 +186,7 @@ Burden MAE (pp) & 8.15 & \textbf{7.77} & \textbf{15.69} & 28.58 \\
 On 431 hours of normal sinus rhythm BEAT-AF produced a median of $0.00$ false episodes per day (95\% bootstrap upper bound $0.00$), against 13.79 for the CNN--GRU and median filter baselines, 43.23 for the independent CNN and 1182.74 for the RR-rule baseline. This is the clearest single outcome of the study.
 
 \subsection{Falsification tests}
-Permuting window embeddings within duration-matched blocks at test time, which preserves window-level class prevalence but destroys episode continuity, reduced episode sensitivity from 0.142 to 0.046 and inflated onset and offset errors from 27.9 and 28.0\,s to 142.6 and 179.4\,s, confirming that the temporal model exploits genuine continuity. With thresholds adjusted on validation data so that both methods reach closely matched window $F_1$ (0.923 versus 0.931), the baseline still emitted 81.4 false episodes per 24\,h with fragmentation 0.879, whereas BEAT-AF emitted 12.0 with fragmentation 0.189: equal window performance, very different monitoring behaviour.
+Permuting window embeddings within duration-matched blocks at test time, which preserves window-level class prevalence but destroys episode continuity, reduced episode sensitivity from 0.142 to 0.046 and inflated onset and offset errors from 27.9 and 28.0\,s to 142.6 and 179.4\,s, confirming that the temporal model exploits genuine continuity. With thresholds adjusted on validation data so that both methods reach closely matched window $F_1$ (0.923 versus 0.931), the baseline still emitted 81.4 false episodes per 24\,h with fragmentation 0.879, whereas BEAT-AF emitted 12.0 with fragmentation 0.189: equal window performance, very different monitoring behaviour. Fig.~\ref{fig:timeline} shows what that difference looks like on a single record.
 
 \begin{figure*}[!t]
 \centering
