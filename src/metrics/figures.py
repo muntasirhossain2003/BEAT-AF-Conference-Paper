@@ -362,26 +362,46 @@ def figure2(record, s_base, s_prop, eps_base, eps_prop, tab, out=None, names=("C
             a.add_patch(plt.Rectangle((h(x0), -0.30), h(x1) - h(x0), 0.19, color=col, lw=0, clip_on=False))
         a.set(ylim=(-0.34, 1.05), yticks=[0, 0.5, 1])
         a.set_ylabel(f"{nm}\n$p_t$", fontsize=6, rotation=0, ha="right", va="center", labelpad=3)
-        a.text(-0.006, -0.215, "episodes", transform=a.get_yaxis_transform(), fontsize=5.2,
-               color=col, va="center", ha="right")
+        a.text(-0.075, -0.215, "episodes", transform=a.get_yaxis_transform(), fontsize=5.2,
+               color=col, va="center", ha="left")
         a.text(0.012, 0.44, f"{len(eps)} decoded episodes", transform=a.transAxes, fontsize=5.6, color=col,
                ha="left", va="center", fontweight="bold")
 
-    # --- cumulative AF burden
-    for s, eps, nm, col, ls in ((s_base, eps_base, names[0], c_base, "-"), (s_prop, eps_prop, names[1], c_prop, "-")):
+    # --- cumulative AF burden: the reference as a wide light band, each method as a thin line on top
+    ref = s_prop[(s_prop.record == record) & s_prop.valid]
+    t_ref = ref.t_s.to_numpy()
+    cum_ref = 100 * np.cumsum(ref.r.to_numpy() >= 0.5) / np.arange(1, len(t_ref) + 1)
+    ax[3].plot(h(t_ref), cum_ref, color="#b9c0c7", lw=2.6, solid_capstyle="round", label="reference", zorder=1)
+    curves = {}
+    for s, eps, nm, col, ls in ((s_base, eps_base, names[0], c_base, (0, (3, 1.6))),
+                                (s_prop, eps_prop, names[1], c_prop, "-")):
         s = s[(s.record == record) & s.valid]
         t = s.t_s.to_numpy()
         on = np.zeros(len(t), bool)
         for x0, x1 in eps:
             on |= (t >= x0) & (t < x1)
-        ax[3].plot(h(t), 100 * np.cumsum(on) / np.arange(1, len(t) + 1), color=col, lw=1.0, ls=ls, label=nm)
-    s = s_prop[(s_prop.record == record) & s_prop.valid]
-    ax[3].plot(h(s.t_s), 100 * np.cumsum(s.r >= 0.5) / np.arange(1, len(s) + 1), color=c_ref, lw=1.0,
-               ls=(0, (3, 2)), label="reference")
+        cum = 100 * np.cumsum(on) / np.arange(1, len(t) + 1)
+        curves[nm] = (t, cum, col)
+        ax[3].plot(h(t), cum, color=col, lw=0.9, ls=ls, label=nm, zorder=2)
+    # the three curves nearly coincide, so an inset shows each method's running burden error
+    ins = ax[3].inset_axes([0.055, 0.12, 0.26, 0.42])
+    span = 0.0
+    for nm, (t, cum, col) in curves.items():
+        m = t > t[0] + 600                       # ignore the start-up transient of a running mean
+        err = cum[m] - np.interp(t[m], t_ref, cum_ref)
+        span = max(span, np.abs(err).max())
+        ins.plot(h(t[m]), err, color=col, lw=0.8)
+    ins.axhline(0, color="#b9c0c7", lw=1.0)
+    ins.set_ylim(-1.15 * span, 1.15 * span)
+    ins.set_title("burden error (pp)", fontsize=5.0, color=INK, pad=1.5)
+    ins.tick_params(labelsize=4.6, length=2, pad=1)
+    ins.set_facecolor("white")
     ax[3].set_ylabel("cumulative\nburden (%)", fontsize=6, rotation=0, ha="right", va="center", labelpad=3)
     ax[3].set_xlabel("time (h)", fontsize=6.5)
-    ax[3].legend(frameon=False, fontsize=5.6, ncol=3, loc="lower right", borderaxespad=0.2, handlelength=1.6)
+    ax[3].legend(frameon=False, fontsize=5.4, ncol=3, loc="lower right", borderaxespad=0.2, handlelength=1.8)
 
+    for a in ax:                       # all row labels aligned on one column
+        a.yaxis.set_label_coords(-0.075, 0.5)
     lim = (0, h(max(s_prop[s_prop.record == record].t_s.max(), tab.end_s.max())))
     for a in ax:
         a.set_xlim(lim)
