@@ -41,6 +41,10 @@ def label_alignment_check(store, n=20, seed=0, out=None):
 
 INK, EDGE, FILL, ACCENT, AF_C = "#1b1b1b", "#31537a", "#eaf0f8", "#b5462f", "#c0392b"
 
+# one basic colour per stage: blue input, green encoder, orange temporal, purple heads, red decoder
+STAGE = {"input": ("#1f77b4", "#dce9f5"), "encoder": ("#2ca02c", "#dff0df"), "temporal": ("#ff7f0e", "#ffeada"),
+         "heads": ("#9467bd", "#ece4f5"), "decoder": ("#d62728", "#fadcdc"), "loss": ("#d62728", "#fdf0f0")}
+
 
 def _box(ax, x, y, w, h, text, fc=FILL, ec=EDGE, fs=6.2, style="round,pad=0.012", lw=0.7, ls="-", zorder=2):
     ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle=style, fc=fc, ec=ec, lw=lw, ls=ls, zorder=zorder))
@@ -57,128 +61,139 @@ def _arrow(ax, xy_from, xy_to, ls="-", lw=0.7, color=EDGE, rad=0.0, shrink=1.5, 
 
 def _panel_a(ax, cfg, snippet=None):
     """Causal window sequence -> encoder (+ optional RR branch) -> unidirectional GRU -> three heads,
-    joint losses and the causal state decoder (Sec. 5.3-5.9)."""
+    joint losses and the causal state decoder (Sec. 5.3-5.9). One basic colour per stage."""
     mc, wc, lc, sc, dc = cfg["model"], cfg["windows"], cfg["loss"], cfg["signal"], cfg["decoder"]
     n_samp = int(wc["L_s"] * sc["target_fs"])
     ax.set(xlim=(0, 1), ylim=(0, 1))
     ax.set_axis_off()
-    # non-overlapping columns: windows | encoder | GRU | heads | decoder
-    W, E, G, H, D = (0.020, 0.160), (0.200, 0.350), (0.390, 0.550), (0.590, 0.725), (0.762, 0.999)
+    # columns, chosen so that every box has a clear gap for its arrow
+    W, E, G, H, D = (0.015, 0.150), (0.185, 0.335), (0.370, 0.520), (0.555, 0.690), (0.725, 0.995)
+    BAND_LO, BAND_HI, PATH_Y = 0.425, 0.905, 0.700
 
-    # --- stage bands and tensor shapes along the causal path
-    stages = [(W, "input  (Sec. 5.3)"), (E, "encoder  (5.6)"), (G, "temporal  (5.6)"),
-              (H, "heads  (5.6)"), (D, "decoder  (5.9)")]
-    for (x0, x1), label in stages:
-        ax.add_patch(FancyBboxPatch((x0 - 0.008, 0.415), x1 - x0 + 0.016, 0.50, boxstyle="round,pad=0.004",
-                                    fc="#f7f9fc", ec="none", zorder=0))
-        ax.text((x0 + x1) / 2, 0.928, label, ha="center", fontsize=5.2, color="#6b7684", zorder=1)
-    shapes = [((W[1] + E[0]) / 2, f"$(K,2,{n_samp})$"), ((E[1] + G[0]) / 2, f"$(K,{mc['encoder_widths'][-1]})$"),
-              ((G[1] + H[0]) / 2, f"$(K,{mc['gru_hidden']})$"), ((H[1] + D[0]) / 2, r"$3\times(K,)$")]
-    for x, txt in shapes:
-        ax.text(x, 0.448, txt, ha="center", fontsize=4.6, color="#6b7684", zorder=1)
+    stages = [(W, "input  (Sec. 5.3)", "input"), (E, "encoder  (5.6)", "encoder"), (G, "temporal  (5.6)", "temporal"),
+              (H, "heads  (5.6)", "heads"), (D, "decoder  (5.9)", "decoder")]
+    for (x0, x1), label, key in stages:
+        col, tint = STAGE[key]
+        ax.add_patch(FancyBboxPatch((x0 - 0.008, BAND_LO), x1 - x0 + 0.016, BAND_HI - BAND_LO,
+                                    boxstyle="round,pad=0.004", fc=tint, ec="none", zorder=0))
+        ax.text((x0 + x1) / 2, 0.935, label, ha="center", fontsize=5.4, color=col, fontweight="bold", zorder=1)
 
-    # --- causal window sequence ending at the decision time t
-    for i, dx in enumerate((0.000, 0.012, 0.024)):
-        ax.add_patch(FancyBboxPatch((W[0] + dx, 0.620 - dx * 0.9), W[1] - W[0] - 0.024, 0.165,
-                                    boxstyle="round,pad=0.005", fc="white" if i < 2 else FILL, ec=EDGE,
-                                    lw=0.55, zorder=2 + i))
+    # --- input: stack of causal windows ending at the decision time t
+    col, tint = STAGE["input"]
+    for i, dx in enumerate((0.000, 0.011, 0.022)):
+        ax.add_patch(FancyBboxPatch((W[0] + dx, 0.618 - dx * 0.9), W[1] - W[0] - 0.022, 0.160,
+                                    boxstyle="round,pad=0.005", fc="white" if i < 2 else "#eef5fc",
+                                    ec=col, lw=0.6, zorder=2 + i))
     if snippet is not None:
         x = np.asarray(snippet, float)
         x = (x - np.median(x)) / (5 * (np.std(x) + 1e-6))
-        tt = np.linspace(W[0] + 0.032, W[1] - 0.005, len(x))
-        for j, (off, col) in enumerate(((0.700, INK), (0.648, "#7b8794"))):
-            ax.plot(tt, off + 0.030 * np.clip(np.roll(x, j * len(x) // 3), -1, 1), lw=0.3, color=col, zorder=5)
-    ax.text(W[0], 0.860, f"$K$={wc['K']} causal windows", ha="left", fontsize=5.4, color=INK)
-    ax.text(W[0], 0.824, f"$L$={wc['L_s']} s, $S$={wc['S_s']} s, 2 leads", ha="left", fontsize=4.9, color="#4a5563")
-    ax.annotate("", (W[1], 0.585), (W[0], 0.585), arrowprops=dict(arrowstyle="-|>,head_width=0.09,head_length=0.22",
-                                                                  lw=0.5, color="#8b95a1"))
-    ax.text(W[0], 0.548, "past only, up to $t$", ha="left", fontsize=4.9, color="#4a5563")
+        tt = np.linspace(W[0] + 0.030, W[1] - 0.004, len(x))
+        for j, (off, c) in enumerate(((0.700, col), (0.650, "#7fb3d8"))):
+            ax.plot(tt, off + 0.028 * np.clip(np.roll(x, j * len(x) // 3), -1, 1), lw=0.35, color=c, zorder=6)
+    ax.text(W[0], 0.862, f"$K$={wc['K']} causal windows", ha="left", fontsize=5.3, color=INK)
+    ax.text(W[0], 0.826, f"$L$={wc['L_s']} s, $S$={wc['S_s']} s, 2 leads", ha="left", fontsize=4.8, color="#4a5563")
+    ax.annotate("", (W[1], 0.560), (W[0], 0.560),
+                arrowprops=dict(arrowstyle="-|>,head_width=0.09,head_length=0.22", lw=0.6, color=col))
+    ax.text(W[0], 0.520, "past only, up to $t$", ha="left", fontsize=4.8, color=col)
 
     # --- encoder and optional RR branch (Eq. 11)
-    _box(ax, E[0], 0.665, E[1] - E[0], 0.140, "residual CNN encoder\n" + str(mc["encoder_widths"]).replace(" ", "") +
-         "\nGAP $\\rightarrow\\ \\mathbf{e}_t$", fs=5.2)
-    _box(ax, E[0], 0.505, E[1] - E[0], 0.100, "RR branch (optional)\n$g_\\phi(\\mathbf{u}_t)$", fc="white", ls="--", fs=5.0)
-    _arrow(ax, (W[1] - 0.004, 0.710), (E[0], 0.735))
-    _arrow(ax, (W[1] - 0.004, 0.585), (E[0], 0.555), ls="--")
+    col, tint = STAGE["encoder"]
+    _box(ax, E[0], 0.632, E[1] - E[0], 0.155, "residual CNN encoder\n" + str(mc["encoder_widths"]).replace(" ", "") +
+         "\nGAP $\\rightarrow\\ \\mathbf{e}_t$", fs=5.2, fc="white", ec=col, lw=0.9)
+    _box(ax, E[0], 0.478, E[1] - E[0], 0.105, "RR branch (optional)\n$g_\\phi(\\mathbf{u}_t)$",
+         fs=5.0, fc="white", ec=col, lw=0.7, ls="--")
+    _arrow(ax, (W[1] - 0.003, PATH_Y), (E[0], PATH_Y), lw=0.9, color=col)
+    _arrow(ax, (W[1] - 0.003, 0.552), (E[0], 0.531), ls="--", lw=0.7, color=col)
 
-    # --- unidirectional GRU (Eq. 12)
-    _box(ax, G[0], 0.620, G[1] - G[0], 0.185, "", fc="white", zorder=1)
-    ax.text(np.mean(G), 0.777, "unidirectional GRU", ha="center", fontsize=5.3, color=INK)
-    ax.text(np.mean(G), 0.744, f"hidden {mc['gru_hidden']}", ha="center", fontsize=4.7, color="#4a5563")
+    # --- temporal: unidirectional GRU (Eq. 12)
+    col, tint = STAGE["temporal"]
+    _box(ax, G[0], 0.580, G[1] - G[0], 0.205, "", fc="white", ec=col, lw=0.9, zorder=1)
+    ax.text(np.mean(G), 0.755, "unidirectional GRU", ha="center", fontsize=5.3, color=col, fontweight="bold")
+    ax.text(np.mean(G), 0.722, f"hidden {mc['gru_hidden']}", ha="center", fontsize=4.7, color="#4a5563")
     cells = np.linspace(G[0] + 0.030, G[1] - 0.030, 3)
     for k, cx_ in enumerate(cells):
-        ax.add_patch(FancyBboxPatch((cx_ - 0.021, 0.673), 0.042, 0.050, boxstyle="round,pad=0.005",
-                                    fc=FILL, ec=EDGE, lw=0.55, zorder=3))
-        ax.text(cx_, 0.698, ["$h_{t-2S}$", "$h_{t-S}$", "$h_t$"][k], ha="center", va="center", fontsize=4.9, zorder=4)
+        ax.add_patch(FancyBboxPatch((cx_ - 0.020, 0.645), 0.040, 0.048, boxstyle="round,pad=0.004",
+                                    fc=tint, ec=col, lw=0.6, zorder=3))
+        ax.text(cx_, 0.669, ["$h_{t-2S}$", "$h_{t-S}$", "$h_t$"][k], ha="center", va="center", fontsize=4.7, zorder=4)
         if k:
-            _arrow(ax, (cells[k - 1] + 0.021, 0.698), (cx_ - 0.021, 0.698), lw=0.55)
-    ax.text(np.mean(G), 0.640, "no future windows", ha="center", fontsize=4.9, color="#4a5563")
-    _arrow(ax, (E[1], 0.735), (G[0], 0.720))
-    _arrow(ax, (E[1], 0.555), (G[0], 0.660), ls="--", rad=0.18)
+            _arrow(ax, (cells[k - 1] + 0.020, 0.669), (cx_ - 0.020, 0.669), lw=0.6, color=col, shrink=0)
+    ax.text(np.mean(G), 0.607, "no future windows", ha="center", fontsize=4.8, color=col)
+    _arrow(ax, (E[1], PATH_Y), (G[0], PATH_Y), lw=0.9, color=col)
+    _arrow(ax, (E[1], 0.531), (G[0], 0.628), ls="--", lw=0.7, color=col, rad=0.2)
 
-    # --- three heads (Eqs. 13-15)
-    heads = [("state $p_t$", 0.775, r"$\mathcal{L}_{state},\mathcal{L}_{B},\mathcal{L}_{T},\mathcal{L}_{S}$"),
-             ("onset $p^{on}_t$", 0.697, None), ("offset $p^{off}_t$", 0.619, r"$\mathcal{L}_{tr}$")]
-    for text, y, _sup in heads:
-        _box(ax, H[0], y - 0.032, H[1] - H[0], 0.064, text, fs=5.3)
-        _arrow(ax, (G[1], 0.700), (H[0], y), rad=0.05 if y > 0.70 else -0.05)
+    # --- heads (Eqs. 13-15)
+    col, tint = STAGE["heads"]
+    for text, y in (("state $p_t$", 0.795), ("onset $p^{on}_t$", 0.700), ("offset $p^{off}_t$", 0.605)):
+        _box(ax, H[0], y - 0.036, H[1] - H[0], 0.072, text, fs=5.3, fc=tint, ec=col, lw=0.8)
+        _arrow(ax, (G[1], PATH_Y), (H[0], y), lw=0.8, color=col, rad=0.06 if y > PATH_Y else -0.06)
 
-    # --- causal episode decoder (Eqs. 25-27)
-    _box(ax, D[0], 0.500, D[1] - D[0], 0.305, "", fc="white", zorder=1)
-    ax.text(np.mean(D), 0.777, "causal state decoder", ha="center", fontsize=5.3, color=INK)
-    ax.text(np.mean(D), 0.742, r"$s_t=\alpha s_{t-S}+(1\!-\!\alpha)\,\mathrm{logit}\,p^{cal}_t$", ha="center", fontsize=4.7)
-    cx = (D[0] + 0.048, np.mean(D), D[1] - 0.048)
-    for c, lab, fc, w in zip(cx, ("non-AF", "U", "AF"), ("white", "#f4f4f4", FILL), (0.060, 0.028, 0.036)):
-        ax.add_patch(Ellipse((c, 0.662), w, 0.052, fc=fc, ec=EDGE, lw=0.6, zorder=3))
-        ax.text(c, 0.662, lab, ha="center", va="center", fontsize=4.6, zorder=4)
-    _arrow(ax, (cx[0] + 0.032, 0.662), (cx[1] - 0.016, 0.662), lw=0.6)
-    _arrow(ax, (cx[1] + 0.016, 0.662), (cx[2] - 0.020, 0.662), lw=0.6)
-    _arrow(ax, (cx[2], 0.636), (cx[0], 0.636), lw=0.6, rad=-0.42)
-    ax.text(np.mean(cx[:2]), 0.700, r"$g^{on}\!\geq\!\theta_{on}$, $K_{on}$ in a row", fontsize=4.3, ha="center", color="#4a5563")
-    ax.text(np.mean(cx), 0.578, r"$g^{off}\!\geq\!\theta_{off}$ for $K_{off}$ decisions", fontsize=4.4, ha="center", color="#4a5563")
-    ax.text(np.mean(D), 0.545, f"suppress $<D_{{min}}$={dc['D_min_s']:g} s, merge gaps $<G_{{merge}}$", ha="center", fontsize=4.5)
-    ax.text(np.mean(D), 0.516, "episodes, onset/offset, burden", ha="center", fontsize=5.0, color=ACCENT)
-    _arrow(ax, (H[1], 0.697), (D[0], 0.690))
+    # --- decoder (Eqs. 25-27)
+    col, tint = STAGE["decoder"]
+    _box(ax, D[0], 0.455, D[1] - D[0], 0.330, "", fc="white", ec=col, lw=0.9, zorder=1)
+    ax.text(np.mean(D), 0.755, "causal state decoder", ha="center", fontsize=5.3, color=col, fontweight="bold")
+    ax.text(np.mean(D), 0.722, r"$s_t=\alpha s_{t-S}+(1\!-\!\alpha)\,\mathrm{logit}\,p^{cal}_t$",
+            ha="center", fontsize=4.7, color=INK)
+    cx = (D[0] + 0.052, np.mean(D), D[1] - 0.052)
+    for c, lab, fc, w in zip(cx, ("non-AF", "U", "AF"), ("white", "#f4f4f4", tint), (0.062, 0.030, 0.038)):
+        ax.add_patch(Ellipse((c, 0.648), w, 0.050, fc=fc, ec=col, lw=0.7, zorder=3))
+        ax.text(c, 0.648, lab, ha="center", va="center", fontsize=4.6, zorder=4, color=INK)
+    _arrow(ax, (cx[0] + 0.032, 0.648), (cx[1] - 0.016, 0.648), lw=0.7, color=col, shrink=0)
+    _arrow(ax, (cx[1] + 0.016, 0.648), (cx[2] - 0.020, 0.648), lw=0.7, color=col, shrink=0)
+    ax.text(np.mean(cx[:2]), 0.688, r"$g^{on}\!\geq\!\theta_{on}$, $K_{on}\times$", ha="center", fontsize=4.3, color=col)
+    # offset transition drawn as a clear path under the states, so it crosses nothing
+    ax.plot([cx[2], cx[2], cx[0]], [0.623, 0.592, 0.592], lw=0.7, color=col, zorder=2, solid_capstyle="round")
+    _arrow(ax, (cx[0], 0.592), (cx[0], 0.621), lw=0.7, color=col, shrink=0)
+    ax.text(np.mean(cx), 0.566, r"$g^{off}\!\geq\!\theta_{off}$, $K_{off}\times$", ha="center", fontsize=4.3, color=col)
+    ax.text(np.mean(D), 0.524, f"suppress $<D_{{min}}$, merge gaps $<G_{{merge}}$", ha="center", fontsize=4.5, color=INK)
+    ax.text(np.mean(D), 0.483, "episodes, onset/offset, burden", ha="center", fontsize=5.0,
+            color=col, fontweight="bold")
+    _arrow(ax, (H[1], PATH_Y), (D[0], PATH_Y), lw=0.9, color=col)
+
+    # --- tensor shapes, placed in the gaps between the stages
+    for (x0, x1), txt in ((W, f"$(K,2,{n_samp})$"), (E, f"$(K,{mc['encoder_widths'][-1]})$"),
+                          (G, f"$(K,{mc['gru_hidden']})$"), (H, r"$3\times(K,)$")):
+        ax.text((x0 + x1) / 2, 0.437, txt, ha="center", fontsize=4.3, color="#5b6670", zorder=5)
 
     # --- expanded residual block
-    _box(ax, 0.020, 0.075, 0.470, 0.300, "", fc="white", ec="#c9d3df", zorder=0)
-    ax.text(0.035, 0.338, "residual block  $\\times$ 4", fontsize=5.4, color=INK)
-    ax.text(0.035, 0.303, f"widths {mc['encoder_widths']}, kernels {mc['encoder_kernels']}, "
-                          f"strides {mc['encoder_strides']}".replace(" ", " "), fontsize=4.4, color="#4a5563")
+    col, tint = STAGE["encoder"]
+    _box(ax, 0.015, 0.055, 0.465, 0.320, "", fc="#fbfdfb", ec=col, lw=0.8, zorder=0)
+    ax.text(0.032, 0.336, "residual block  $\\times$ 4", fontsize=5.4, color=col, fontweight="bold")
+    ax.text(0.032, 0.300, f"widths {mc['encoder_widths']}, kernels {mc['encoder_kernels']}, "
+                          f"strides {mc['encoder_strides']}", fontsize=4.3, color="#4a5563")
     labels = ["conv $k$", "GN", "GELU", f"drop {mc['dropout']:g}", "conv $k$", "GN"]
-    lefts, bw = np.linspace(0.048, 0.360, 6), 0.046
+    lefts, bw = np.linspace(0.048, 0.352, 6), 0.046
     for lab, x0 in zip(labels, lefts):
-        ax.add_patch(FancyBboxPatch((x0, 0.170), bw, 0.054, boxstyle="round,pad=0.003", fc=FILL, ec=EDGE, lw=0.5, zorder=2))
-        ax.text(x0 + bw / 2, 0.197, lab, ha="center", va="center", fontsize=4.3, zorder=3, color=INK)
+        ax.add_patch(FancyBboxPatch((x0, 0.178), bw, 0.056, boxstyle="round,pad=0.003", fc=tint, ec=col, lw=0.6, zorder=2))
+        ax.text(x0 + bw / 2, 0.206, lab, ha="center", va="center", fontsize=4.3, zorder=3, color=INK)
     for x0, x1 in zip(lefts[:-1] + bw, lefts[1:]):
-        _arrow(ax, (x0, 0.197), (x1, 0.197), lw=0.5, shrink=0)
-    ax.add_patch(plt.Circle((0.442, 0.197), 0.0105, fc="white", ec=EDGE, lw=0.5, zorder=3))
-    ax.text(0.442, 0.197, "+", ha="center", va="center", fontsize=5.2, zorder=4)
-    _arrow(ax, (lefts[-1] + bw, 0.197), (0.431, 0.197), lw=0.5, shrink=0)
-    _arrow(ax, (0.030, 0.197), (lefts[0], 0.197), lw=0.5, shrink=0)
-    ax.plot([0.032, 0.032, 0.442], [0.194, 0.132, 0.132], lw=0.5, color=EDGE, zorder=3, solid_capstyle="round")
-    _arrow(ax, (0.442, 0.132), (0.442, 0.186), lw=0.5, shrink=0)
-    ax.text(0.237, 0.143, "skip (1$\\times$1 conv when the shape changes)", fontsize=4.3, ha="center",
-            va="bottom", color="#4a5563", bbox=dict(fc="white", ec="none", pad=0.6))
+        _arrow(ax, (x0, 0.206), (x1, 0.206), lw=0.6, color=col, shrink=0)
+    ax.add_patch(plt.Circle((0.434, 0.206), 0.0105, fc="white", ec=col, lw=0.7, zorder=3))
+    ax.text(0.434, 0.206, "+", ha="center", va="center", fontsize=5.4, zorder=4, color=col)
+    _arrow(ax, (lefts[-1] + bw, 0.206), (0.423, 0.206), lw=0.6, color=col, shrink=0)
+    _arrow(ax, (0.030, 0.206), (lefts[0], 0.206), lw=0.6, color=col, shrink=0)
+    ax.plot([0.032, 0.032, 0.434], [0.203, 0.113, 0.113], lw=0.6, color=col, zorder=3, solid_capstyle="round")
+    _arrow(ax, (0.434, 0.113), (0.434, 0.194), lw=0.6, color=col, shrink=0)
+    ax.text(0.233, 0.086, "skip (1$\\times$1 conv when the shape changes)", fontsize=4.3, ha="center", color="#4a5563")
 
-    # --- joint objective (Eq. 23)
-    _box(ax, 0.520, 0.075, 0.466, 0.300, "", fc="#fdf7f5", ec=ACCENT, zorder=0)
-    ax.text(0.535, 0.338, "joint objective  (Eq. 23)", fontsize=5.4, color=ACCENT)
-    terms = [(r"$\mathcal{L}_{state}$", "soft occupancy BCE, Eq. 16", "1"),
-             (r"$\mathcal{L}_{tr}$", "focal onset/offset, Eq. 17", f"{lc['lambda_tr']:g}"),
-             (r"$\mathcal{L}_{burden}$", "chunk burden Huber, Eq. 19", f"{lc['lambda_B']:g}"),
-             (r"$\mathcal{L}_{topo}$", "total-variation count, Eq. 21", f"{lc['lambda_T']:g}"),
-             (r"$\mathcal{L}_{smooth}$", "stable-region, Eq. 22", f"{lc['lambda_S']:g}")]
-    for i, (sym, desc, lam) in enumerate(terms):
-        y = 0.286 - i * 0.045
-        ax.text(0.537, y, sym, fontsize=5.0, va="center", color=INK)
-        ax.text(0.600, y, desc, fontsize=4.5, va="center", color="#4a5563")
-        ax.text(0.977, y, rf"$\lambda={lam}$", fontsize=4.5, va="center", ha="right", color=ACCENT)
-    _arrow(ax, (np.mean(H), 0.587), (0.700, 0.380), ls=":", lw=0.55, color=ACCENT, rad=-0.1)
+    # --- joint objective
+    col, tint = STAGE["loss"]
+    _box(ax, 0.515, 0.055, 0.480, 0.320, "", fc=tint, ec=col, lw=0.8, zorder=0)
+    ax.text(0.532, 0.336, "joint objective  (Eq. 23)", fontsize=5.4, color=col, fontweight="bold")
+    terms = [(r"$\mathcal{L}_{state}$", "soft occupancy BCE, Eq. 16", "1", STAGE["heads"][0]),
+             (r"$\mathcal{L}_{tr}$", "focal onset/offset, Eq. 17", f"{lc['lambda_tr']:g}", STAGE["heads"][0]),
+             (r"$\mathcal{L}_{burden}$", "chunk burden Huber, Eq. 19", f"{lc['lambda_B']:g}", STAGE["temporal"][0]),
+             (r"$\mathcal{L}_{topo}$", "total-variation count, Eq. 21", f"{lc['lambda_T']:g}", STAGE["temporal"][0]),
+             (r"$\mathcal{L}_{smooth}$", "stable-region, Eq. 22", f"{lc['lambda_S']:g}", STAGE["temporal"][0])]
+    for i, (sym, desc, lam, c) in enumerate(terms):
+        y = 0.288 - i * 0.046
+        ax.text(0.534, y, sym, fontsize=5.0, va="center", color=c)
+        ax.text(0.600, y, desc, fontsize=4.4, va="center", color="#4a5563")
+        ax.text(0.985, y, rf"$\lambda={lam}$", fontsize=4.4, va="center", ha="right", color=col)
+    _arrow(ax, (np.mean(H), 0.569), (0.700, 0.380), ls=":", lw=0.7, color=col, rad=-0.12)
 
     ax.text(0.0, 1.0, "(a)  BEAT-AF framework", fontsize=7.4, fontweight="bold", color=INK, va="top")
-    ax.text(0.999, 0.995, "solid: causal path    dashed: optional    dotted: supervision",
-            fontsize=4.5, ha="right", va="top", color="#6b7684")
+    ax.text(0.999, 0.998, "solid: causal path     dashed: optional     dotted: supervision",
+            fontsize=4.4, ha="right", va="top", color="#5b6670")
 
 
 def _targets_axes(fig, gs, cfg, t_s, r, q_on, q_off, onset_s, offset_s, rr_t=None, rr_d=None):
