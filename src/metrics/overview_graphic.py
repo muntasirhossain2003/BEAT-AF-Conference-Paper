@@ -148,7 +148,7 @@ def build(d, cfg, out=None):
 
     arrow(ax, 0.690, 0.728, 0.636, "model")
 
-    box(ax, 0.734, 0.556, 0.250, 0.162, "model", "joint objective (Eq. 23)")
+    box(ax, 0.734, 0.556, 0.250, 0.162, "model", "joint objective")
     terms = [("$L_{state}$", "soft occupancy BCE", "1"),
              ("$L_{tr}$", "focal onset / offset", f"{lc['lambda_tr']:g}"),
              ("$L_{burden}$", "chunk burden Huber", f"{lc['lambda_B']:g}"),
