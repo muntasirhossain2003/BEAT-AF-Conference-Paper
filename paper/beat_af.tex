@@ -25,7 +25,7 @@ email@domain}
 \IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
 \textit{Institution Name}\\
 City, Country \\
-muntasirtuhsar2003@gmail.com}
+muntasirhossain2003@gmail.com}
 \and
 \IEEEauthorblockN{Maisha Rahman}
 \IEEEauthorblockA{\textit{Dept. of Computer Science and Engineering} \\
@@ -188,7 +188,7 @@ Permuting window embeddings within duration-matched blocks at test time, which p
 Removing the causal decoder is by far the most damaging change: $\mathrm{FE}_{24}$ rises from 6.5 to 119.2 and fragmentation from 0.108 to 2.043. The joint objective, in contrast, does not earn its place on these data: the state-loss-only variant reaches 5.5 false episodes per 24\,h with fragmentation 0.072, and removing the topology or transition terms gives 3.4 and 3.7 with fragmentation 0.061 and 0.070. The best overall variant fuses the RR branch with oracle R-peaks (2.3 false episodes per 24\,h, burden MAE 6.09\,pp), indicating that QRS-detection robustness, not classifier capacity, limits the RR pathway.
 
 \subsection{The attainable ceiling}
-Because episode sensitivity fell below the baselines, we measured what is attainable. Thresholding the \emph{reference} occupancy target itself yields a perfect window-level detector; scoring it with the same matching rule bounds every causal window-based method. Over all 84 records and 2654 reference episodes the ceiling is 0.538 episode sensitivity at $L=10$\,s, 0.274 at 30\,s and 0.156 at 60\,s, while false episodes remain near 3 per day in all three cases. The cause is the gap structure of the reference standard: of the 6082 non-AF gaps separating consecutive annotated AF intervals, 64\% are shorter than 15\,s, and for those the reference occupancy itself only falls to a median of 0.69, so the boundary is invisible to any detector using 30\,s windows. Grouping folds by the window length their search selected, BEAT-AF attains 0.263 of the 0.285 ceiling at 30\,s (92\%) and 0.232 of 0.516 at 10\,s (45\%).
+Because episode sensitivity fell below the baselines, we measured what is attainable. Thresholding the \emph{reference} occupancy target itself yields a perfect window-level detector; scoring it with the same matching rule bounds every causal window-based method. Over all 84 records and 2654 reference episodes the ceiling is 0.538 episode sensitivity at $L=10$\,s, 0.274 at 30\,s and 0.156 at 60\,s, while false episodes remain near 3 per day in all three cases. The cause is the gap structure of the reference standard: of the 6082 non-AF gaps separating consecutive annotated AF intervals, 64\% are shorter than 15\,s, and for those the reference occupancy itself only falls to a median of 0.75, so the boundary is invisible to any detector using 30\,s windows. Grouping folds by the window length their search selected, BEAT-AF attains 0.263 of the 0.285 ceiling at 30\,s (92\%) and 0.232 of 0.516 at 10\,s (45\%).
 
 \section{Discussion}
 The prespecified decision rule returns \emph{partial support}. Four of the eight go/no-go outcomes are met internally and externally: window discrimination preservation, fragmentation reduction, boundary localisation and statistical support, together with the NSRDB stress test. Three are missed: episode sensitivity, the absolute false-episode target of $\leq1.0$ per 24\,h, and burden MAE.
