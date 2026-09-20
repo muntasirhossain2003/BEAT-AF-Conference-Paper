@@ -70,7 +70,7 @@ def _panel_a(ax, cfg, snippet=None):
     ax.set(xlim=(0, 1), ylim=(0, 1))
     ax.set_axis_off()
     W, E, G, H, D = (0.015, 0.150), (0.198, 0.340), (0.388, 0.530), (0.578, 0.712), (0.762, 0.995)
-    PATH_Y, SHAPE_Y, HEAD_Y = 0.760, 0.592, 0.880
+    PATH_Y, SHAPE_Y, HEAD_Y = 0.760, 0.586, 0.880
 
     for (x0, x1), label, key in ((W, "input  (Sec. 5.3)", "input"), (E, "encoder  (5.6)", "encoder"),
                                  (G, "temporal  (5.6)", "temporal"), (H, "heads  (5.6)", "heads"),
@@ -91,9 +91,9 @@ def _panel_a(ax, cfg, snippet=None):
             ax.plot(tt, off + 0.024 * np.clip(np.roll(x, j * len(x) // 3), -1, 1), lw=0.35, color=c, zorder=6)
     ax.text(W[0], 0.845, f"$K$={wc['K']} windows, $L$={wc['L_s']} s, $S$={wc['S_s']} s", ha="left",
             fontsize=4.8, color="#4a5563")
-    ax.annotate("", (W[1] - 0.022, 0.672), (W[0], 0.672),
+    ax.annotate("", (W[1] - 0.010, 0.662), (W[0], 0.662),
                 arrowprops=dict(arrowstyle="-|>,head_width=0.10,head_length=0.26", lw=0.7, color=col))
-    ax.text(W[0], 0.646, "past only, up to $t$", ha="left", va="center", fontsize=4.6, color=col)
+    ax.text(W[0], 0.634, "past only, up to $t$", ha="left", va="center", fontsize=4.6, color=col)
 
     # --- encoder and optional RR branch (Eq. 11)
     col, tint = STAGE["encoder"]
@@ -102,7 +102,7 @@ def _panel_a(ax, cfg, snippet=None):
     _box(ax, E[0], 0.482, E[1] - E[0], 0.092, "RR branch (optional)\n$g_\\phi(\\mathbf{u}_t)$",
          fs=4.9, fc="white", ec=col, lw=0.8, ls="--")
     _arrow(ax, (W[1] + 0.004, PATH_Y), (E[0] - 0.008, PATH_Y), lw=1.3, color=col)
-    _arrow(ax, (W[1] - 0.048, 0.694), (E[0] + 0.030, 0.582), ls="--", lw=1.0, color=col, rad=-0.15)
+    _arrow(ax, (W[1] + 0.006, 0.688), (E[0] + 0.030, 0.582), ls="--", lw=1.0, color=col, rad=-0.22)
 
     # --- temporal: unidirectional GRU (Eq. 12)
     col, tint = STAGE["temporal"]
@@ -120,7 +120,7 @@ def _panel_a(ax, cfg, snippet=None):
         ax.plot([x_to], [0.756], marker=">", ms=2.0, color=col, mec=col, zorder=4)
     ax.text(np.mean(G), 0.699, f"hidden {mc['gru_hidden']}, no future windows", ha="center", fontsize=4.6, color=col)
     _arrow(ax, (E[1] + 0.008, PATH_Y), (G[0] - 0.008, PATH_Y), lw=1.3, color=col)
-    _arrow(ax, (E[1] - 0.030, 0.582), (G[0] + 0.020, 0.664), ls="--", lw=1.0, color=col, rad=0.15)
+    _arrow(ax, (E[1] + 0.006, 0.540), (G[0] + 0.020, 0.664), ls="--", lw=1.0, color=col, rad=0.22)
 
     # --- heads (Eqs. 13-15)
     col, tint = STAGE["heads"]
