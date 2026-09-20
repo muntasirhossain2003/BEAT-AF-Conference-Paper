@@ -54,7 +54,7 @@ def _box(ax, x, y, w, h, text, fc=FILL, ec=EDGE, fs=6.2, style="round,pad=0.004"
 
 
 def _arrow(ax, xy_from, xy_to, ls="-", lw=0.7, color=EDGE, rad=0.0, shrink=1.5, zorder=4, head=None):
-    hw, hl = head or (0.10 + 0.16 * lw, 0.24 + 0.34 * lw)
+    hw, hl = head or (0.085 + 0.065 * lw, 0.34 + 0.24 * lw)
     ax.annotate("", xy_to, xy_from, zorder=zorder,
                 arrowprops=dict(arrowstyle=f"-|>,head_width={hw},head_length={hl}", lw=lw, color=color,
                                 linestyle=ls, shrinkA=shrink, shrinkB=shrink, joinstyle="miter",
@@ -108,8 +108,8 @@ def _panel_a(ax, cfg, snippet=None):
          "\nGAP $\\rightarrow\\ \\mathbf{e}_t$", fs=5.1, fc="white", ec=col, lw=1.0)
     _box(ax, E[0], 0.482, E[1] - E[0], 0.092, "RR branch (optional)\n$g_\\phi(\\mathbf{u}_t)$",
          fs=4.9, fc="white", ec=col, lw=0.8, ls="--")
-    _arrow(ax, (W[1] + 0.004, PATH_Y), (E[0] - 0.008, PATH_Y), lw=1.3, color=col)
-    _arrow(ax, (W[1] + 0.006, 0.688), (E[0] + 0.030, 0.582), ls="--", lw=1.0, color=col, rad=-0.22)
+    _arrow(ax, (W[1] + 0.004, PATH_Y), (E[0] - 0.005, PATH_Y), lw=1.3, color=col, shrink=0.4)
+    _arrow(ax, (W[1] + 0.006, 0.688), (E[0] + 0.030, 0.580), ls="--", lw=1.0, color=col, rad=-0.22, shrink=0.4)
 
     # --- temporal: unidirectional GRU (Eq. 12)
     col, tint = STAGE["temporal"]
@@ -125,14 +125,14 @@ def _panel_a(ax, cfg, snippet=None):
     for x_from, x_to in ((G[0] + 0.024, cells[0][0] - 0.026), (cells[0][0] + 0.025, cells[1][0] - 0.026)):
         _link(ax, x_from, 0.756, x_to, 0.756, col, lw=0.9, ms=2.2)
     ax.text(np.mean(G), 0.699, f"hidden {mc['gru_hidden']}, no future windows", ha="center", fontsize=4.6, color=col)
-    _arrow(ax, (E[1] + 0.008, PATH_Y), (G[0] - 0.008, PATH_Y), lw=1.3, color=col)
-    _arrow(ax, (E[1] + 0.006, 0.540), (G[0] + 0.020, 0.664), ls="--", lw=1.0, color=col, rad=0.22)
+    _arrow(ax, (E[1] + 0.008, PATH_Y), (G[0] - 0.005, PATH_Y), lw=1.3, color=col, shrink=0.4)
+    _arrow(ax, (E[1] + 0.006, 0.540), (G[0] + 0.020, 0.666), ls="--", lw=1.0, color=col, rad=0.22, shrink=0.4)
 
     # --- heads (Eqs. 13-15)
     col, tint = STAGE["heads"]
     for text, y in (("state $p_t$", 0.832), ("onset $p^{on}_t$", 0.756), ("offset $p^{off}_t$", 0.680)):
         _box(ax, H[0], y - 0.026, H[1] - H[0], 0.052, text, fs=5.1, fc=tint, ec=col, lw=0.9)
-        _arrow(ax, (G[1] + 0.008, PATH_Y), (H[0] - 0.008, y), lw=1.0, color=col,
+        _arrow(ax, (G[1] + 0.008, PATH_Y), (H[0] - 0.005, y), lw=1.0, color=col, shrink=0.4,
                rad=0.05 if y > PATH_Y else -0.05)
 
     # --- decoder (Eqs. 25-27)
@@ -154,7 +154,7 @@ def _panel_a(ax, cfg, snippet=None):
             ha="center", fontsize=4.3, color=col)
     ax.text(np.mean(D) - 0.002, 0.622, "episodes, onset/offset, burden", ha="center", fontsize=5.0,
             color=col, fontweight="bold")
-    _arrow(ax, (H[1] + 0.008, PATH_Y), (D[0] - 0.008, PATH_Y), lw=1.3, color=col)
+    _arrow(ax, (H[1] + 0.008, PATH_Y), (D[0] - 0.005, PATH_Y), lw=1.3, color=col, shrink=0.4)
 
     for (x0, x1), txt, ha in ((W, f"$(K,2,{n_samp})$", "left"),
                               (E, f"$(K,{mc['encoder_widths'][-1]})$", "right"),
