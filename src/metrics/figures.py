@@ -39,11 +39,11 @@ def label_alignment_check(store, n=20, seed=0, out=None):
     return fig
 
 
-INK, EDGE, FILL, ACCENT, AF_C = "#1b1b1b", "#31537a", "#eaf0f8", "#b5462f", "#c0392b"
+INK, EDGE, FILL, ACCENT, AF_C = "#1b1b1b", "#31537a", "#eaf0f8", "#b8860b", "#8c6d1f"
 
 # one basic colour per stage: blue input, green encoder, orange temporal, purple heads, red decoder
 STAGE = {"input": ("#1f77b4", "#dce9f5"), "encoder": ("#2ca02c", "#dff0df"), "temporal": ("#ff7f0e", "#ffeada"),
-         "heads": ("#9467bd", "#ece4f5"), "decoder": ("#d62728", "#fadcdc"), "loss": ("#d62728", "#fdf0f0")}
+         "heads": ("#9467bd", "#ece4f5"), "decoder": ("#00868b", "#d9eef0"), "loss": ("#8c564b", "#f2e8e5")}
 
 
 def _box(ax, x, y, w, h, text, fc=FILL, ec=EDGE, fs=6.2, style="round,pad=0.012", lw=0.7, ls="-", zorder=2):
