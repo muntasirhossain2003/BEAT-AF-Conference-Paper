@@ -237,15 +237,15 @@ def _targets_axes(fig, gs, cfg, t_s, r, q_on, q_off, onset_s, offset_s, rr_t=Non
     ax2.plot(tmin, q_on, color=ACCENT, lw=1.0, label=r"$q^{on}_t$  (Eq. 8)")
     ax2.plot(tmin, q_off, color="#2f6f9f", lw=1.0, ls="--", label=r"$q^{off}_t$  (Eq. 9)")
     d = tc["delta_b_s"] / 60
-    ax2.annotate("", (0, 1.14), (d, 1.14), arrowprops=dict(arrowstyle="<->,head_width=0.09", lw=0.6, color=ACCENT))
-    ax2.text(d * 1.25, 1.14, rf"$\Delta_b$={tc['delta_b_s']:g} s, $\sigma_b$={tc['sigma_b_s']:g} s",
+    ax2.annotate("", (0, 0.52), (d, 0.52), arrowprops=dict(arrowstyle="<->,head_width=0.09", lw=0.6, color=ACCENT))
+    ax2.text(d * 1.15, 0.52, rf"$\Delta_b$={tc['delta_b_s']:g} s, $\sigma_b$={tc['sigma_b_s']:g} s",
              fontsize=5.0, va="center", color=ACCENT)
-    ax2.annotate("zero before\nthe boundary", (-0.28, 0.06), (-1.15, 0.52), fontsize=4.9, color="#4a5563",
+    ax2.annotate("zero before\nthe boundary", (-0.24, 0.05), (-1.45, 0.42), fontsize=4.9, color="#4a5563",
                  arrowprops=dict(arrowstyle="-|>,head_width=0.09,head_length=0.22", lw=0.5, color="#8b95a1"))
-    ax2.set(ylim=(-0.05, 1.42), yticks=[0, 0.5, 1])
+    ax2.set(ylim=(-0.05, 1.30), yticks=[0, 0.5, 1])
     ax2.set_ylabel("transition\ntargets", fontsize=5.8, rotation=0, ha="right", va="center", labelpad=2)
     ax2.set_xlabel("time relative to annotated onset $a_j$ (min)", fontsize=6.2)
-    ax2.legend(frameon=False, fontsize=5.2, loc="upper left", handlelength=1.3, borderaxespad=0.15, labelspacing=0.2)
+    ax2.legend(frameon=False, fontsize=5.2, loc="upper right", handlelength=1.3, borderaxespad=0.15, labelspacing=0.2)
 
     for ax in (ax0, ax1, ax2):
         ax.set_xlim(tmin[0], tmin[-1])
@@ -338,8 +338,8 @@ def figure2(record, s_base, s_prop, eps_base, eps_prop, tab, out=None, names=("C
     cumulative burden estimate, for one full record."""
     c_base, c_prop, c_ref = STAGE["temporal"][0], STAGE["decoder"][0], INK
     fig = plt.figure(figsize=(7.16, 3.1), facecolor="white")
-    gs = fig.add_gridspec(4, 1, height_ratios=[0.34, 1.0, 1.0, 1.05], hspace=0.30,
-                          left=0.165, right=0.985, top=0.90, bottom=0.135)
+    gs = fig.add_gridspec(4, 1, height_ratios=[0.34, 1.05, 1.05, 1.05], hspace=0.46,
+                          left=0.165, right=0.985, top=0.885, bottom=0.135)
     ax = [fig.add_subplot(gs[i]) for i in range(4)]
     for a in ax:
         a.set_facecolor("white")
@@ -357,13 +357,15 @@ def figure2(record, s_base, s_prop, eps_base, eps_prop, tab, out=None, names=("C
     # --- probability streams with decoded episodes drawn as a slim band underneath
     for a, s, eps, nm, col in ((ax[1], s_base, eps_base, names[0], c_base), (ax[2], s_prop, eps_prop, names[1], c_prop)):
         s = s[s.record == record]
-        a.plot(h(s.t_s), s.p_cal, lw=0.3, color=col)
+        a.plot(h(s.t_s), s.p_cal, lw=0.25, color=col, alpha=0.85)
         for x0, x1 in eps:
-            a.add_patch(plt.Rectangle((h(x0), -0.22), h(x1) - h(x0), 0.16, color=col, lw=0, clip_on=False))
-        a.set(ylim=(-0.25, 1.05), yticks=[0, 0.5, 1])
+            a.add_patch(plt.Rectangle((h(x0), -0.30), h(x1) - h(x0), 0.19, color=col, lw=0, clip_on=False))
+        a.set(ylim=(-0.34, 1.05), yticks=[0, 0.5, 1])
         a.set_ylabel(f"{nm}\n$p_t$", fontsize=6, rotation=0, ha="right", va="center", labelpad=3)
-        a.text(-0.006, -0.14, "episodes", transform=a.get_yaxis_transform(), fontsize=5,
-               color=col, va="center", ha="right")
+        a.text(-0.006, -0.205, "decoded\nepisodes", transform=a.get_yaxis_transform(), fontsize=5,
+               color=col, va="center", ha="right", linespacing=1.2)
+        a.text(0.012, 0.44, f"{len(eps)} decoded episodes", transform=a.transAxes, fontsize=5.6, color=col,
+               ha="left", va="center", fontweight="bold")
 
     # --- cumulative AF burden
     for s, eps, nm, col, ls in ((s_base, eps_base, names[0], c_base, "-"), (s_prop, eps_prop, names[1], c_prop, "-")):
