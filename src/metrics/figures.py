@@ -325,48 +325,68 @@ def figure1(cfg, index, snippet=None, rr_t=None, rr_d=None, onset_s=None, offset
     return fa, fb
 
 
-def representative_record(per_base, per_prop):
-    """Reproducible choice for Fig. 2: record with the median improvement in burden absolute error."""
-    a = per_base.set_index("record").burden_ae_pp
-    b = per_prop.set_index("record").burden_ae_pp.loc[a.index]
-    imp = (a - b).sort_values()
+def representative_record(per_base, per_prop, column="fe24_record"):
+    """Reproducible choice for Fig. 2 (Sec. 7.2): the record with the median improvement in `column`."""
+    a = per_base.set_index("record")[column]
+    b = per_prop.set_index("record")[column].loc[a.index]
+    imp = (a - b).dropna().sort_values()
     return imp.index[len(imp) // 2]
 
 
 def figure2(record, s_base, s_prop, eps_base, eps_prop, tab, out=None, names=("CNN-GRU", "BEAT-AF")):
-    """Fig. 2: reference rhythm, baseline and BEAT-AF probabilities, decoded episodes, cumulative burden estimate."""
-    fig, ax = plt.subplots(4, 1, figsize=(7.2, 3.6), sharex=True, gridspec_kw={"height_ratios": [0.5, 1, 1, 1]})
-    h = lambda t: np.asarray(t) / 3600
+    """Fig. 2 (Sec. 7.2): reference rhythm, both probability streams with their decoded episodes, and the
+    cumulative burden estimate, for one full record."""
+    c_base, c_prop, c_ref = STAGE["temporal"][0], STAGE["decoder"][0], INK
+    fig = plt.figure(figsize=(7.16, 3.1), facecolor="white")
+    gs = fig.add_gridspec(4, 1, height_ratios=[0.34, 1.0, 1.0, 1.05], hspace=0.30,
+                          left=0.165, right=0.985, top=0.90, bottom=0.135)
+    ax = [fig.add_subplot(gs[i]) for i in range(4)]
+    for a in ax:
+        a.set_facecolor("white")
+        a.tick_params(labelsize=6)
+    h = lambda t: np.asarray(t, float) / 3600
+
+    # --- reference rhythm ribbon
     for r in tab.itertuples():
-        col = {"afib": "tab:red", "afl": "tab:orange", "junctional": "tab:purple", "unknown": "0.8"}.get(r.rhythm)
+        col = {"afib": AF_C, "afl": "#c8a13a", "junctional": "#9a9a9a", "unknown": "#d9d9d9"}.get(r.rhythm)
         if col:
             ax[0].axvspan(h(r.start_s), h(r.end_s), color=col, lw=0)
-    ax[0].set_yticks([])
-    ax[0].set_ylabel("reference", rotation=0, ha="right")
-    for i, (s, eps, nm) in enumerate(((s_base, eps_base, names[0]), (s_prop, eps_prop, names[1])), start=1):
+    ax[0].set(yticks=[], ylim=(0, 1))
+    ax[0].set_ylabel("reference\nAF", fontsize=6, rotation=0, ha="right", va="center", labelpad=3)
+
+    # --- probability streams with decoded episodes drawn as a slim band underneath
+    for a, s, eps, nm, col in ((ax[1], s_base, eps_base, names[0], c_base), (ax[2], s_prop, eps_prop, names[1], c_prop)):
         s = s[s.record == record]
-        ax[i].plot(h(s.t_s), s.p_cal, lw=0.4, color="k")
-        for a, b in eps:
-            ax[i].axvspan(h(a), h(b), color="tab:red", alpha=0.25, lw=0)
-        ax[i].set_ylim(0, 1)
-        ax[i].set_ylabel(nm, rotation=0, ha="right")
-    for s, eps, nm, col in ((s_base, eps_base, names[0], "tab:gray"), (s_prop, eps_prop, names[1], "tab:red")):
+        a.plot(h(s.t_s), s.p_cal, lw=0.3, color=col)
+        for x0, x1 in eps:
+            a.add_patch(plt.Rectangle((h(x0), -0.22), h(x1) - h(x0), 0.16, color=col, lw=0, clip_on=False))
+        a.set(ylim=(-0.25, 1.05), yticks=[0, 0.5, 1])
+        a.set_ylabel(f"{nm}\n$p_t$", fontsize=6, rotation=0, ha="right", va="center", labelpad=3)
+        a.text(-0.006, -0.14, "episodes", transform=a.get_yaxis_transform(), fontsize=5,
+               color=col, va="center", ha="right")
+
+    # --- cumulative AF burden
+    for s, eps, nm, col, ls in ((s_base, eps_base, names[0], c_base, "-"), (s_prop, eps_prop, names[1], c_prop, "-")):
         s = s[(s.record == record) & s.valid]
         t = s.t_s.to_numpy()
         on = np.zeros(len(t), bool)
-        for a, b in eps:
-            on |= (t >= a) & (t < b)
-        ax[3].plot(h(t), 100 * np.cumsum(on) / np.arange(1, len(t) + 1), color=col, lw=1, label=nm)
+        for x0, x1 in eps:
+            on |= (t >= x0) & (t < x1)
+        ax[3].plot(h(t), 100 * np.cumsum(on) / np.arange(1, len(t) + 1), color=col, lw=1.0, ls=ls, label=nm)
     s = s_prop[(s_prop.record == record) & s_prop.valid]
-    ax[3].plot(h(s.t_s), 100 * np.cumsum(s.r >= 0.5) / np.arange(1, len(s) + 1), color="k", lw=1, ls="--", label="reference")
-    ax[3].set_ylabel("cum. burden (%)", rotation=0, ha="right")
-    ax[3].set_xlabel("time (h)")
-    ax[3].legend(frameon=False, fontsize=6, ncol=3)
-    fig.suptitle(f"Record {record}", fontsize=8)
-    fig.tight_layout()
-    if out:
-        fig.savefig(out)
-    return fig
+    ax[3].plot(h(s.t_s), 100 * np.cumsum(s.r >= 0.5) / np.arange(1, len(s) + 1), color=c_ref, lw=1.0,
+               ls=(0, (3, 2)), label="reference")
+    ax[3].set_ylabel("cumulative\nburden (%)", fontsize=6, rotation=0, ha="right", va="center", labelpad=3)
+    ax[3].set_xlabel("time (h)", fontsize=6.5)
+    ax[3].legend(frameon=False, fontsize=5.6, ncol=3, loc="lower right", borderaxespad=0.2, handlelength=1.6)
+
+    lim = (0, h(max(s_prop[s_prop.record == record].t_s.max(), tab.end_s.max())))
+    for a in ax:
+        a.set_xlim(lim)
+    for a in ax[:3]:
+        a.set_xticklabels([])
+    ax[0].set_title(f"Record {record}", fontsize=7.4, fontweight="bold", loc="left", color=INK, pad=4)
+    return _save(fig, out)
 
 
 def figure3(tradeoff, per_by_method, out=None):
