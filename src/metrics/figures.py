@@ -334,16 +334,16 @@ def representative_record(per_base, per_prop, column="fe24_record"):
 
 
 def figure2(record, s_base, s_prop, eps_base, eps_prop, tab, out=None, names=("CNN-GRU", "BEAT-AF")):
-    """Fig. 2 (Sec. 7.2): reference rhythm, both probability streams with their decoded episodes, and the
-    cumulative burden estimate, for one full record."""
-    c_base, c_prop, c_ref = STAGE["temporal"][0], STAGE["decoder"][0], INK
-    fig = plt.figure(figsize=(7.16, 3.1), facecolor="white")
-    gs = fig.add_gridspec(4, 1, height_ratios=[0.34, 1.05, 1.05, 1.05], hspace=0.46,
-                          left=0.165, right=0.985, top=0.885, bottom=0.135)
-    ax = [fig.add_subplot(gs[i]) for i in range(4)]
+    """Fig. 2 (Sec. 7.2): reference rhythm, both probability streams with their decoded episodes, the
+    cumulative burden estimate and its running error, for one full record."""
+    c_base, c_prop = STAGE["temporal"][0], STAGE["decoder"][0]
+    fig = plt.figure(figsize=(7.16, 3.35), facecolor="white")
+    gs = fig.add_gridspec(5, 1, height_ratios=[0.30, 1.0, 1.0, 0.95, 0.55], hspace=0.42,
+                          left=0.205, right=0.985, top=0.90, bottom=0.115)
+    ax = [fig.add_subplot(gs[i]) for i in range(5)]
     for a in ax:
         a.set_facecolor("white")
-        a.tick_params(labelsize=6)
+        a.tick_params(labelsize=5.8)
     h = lambda t: np.asarray(t, float) / 3600
 
     # --- reference rhythm ribbon
@@ -352,22 +352,22 @@ def figure2(record, s_base, s_prop, eps_base, eps_prop, tab, out=None, names=("C
         if col:
             ax[0].axvspan(h(r.start_s), h(r.end_s), color=col, lw=0)
     ax[0].set(yticks=[], ylim=(0, 1))
-    ax[0].set_ylabel("reference\nAF", fontsize=6, rotation=0, ha="right", va="center", labelpad=3)
+    ax[0].set_ylabel("reference AF", fontsize=6, rotation=0, ha="right", va="center")
 
-    # --- probability streams with decoded episodes drawn as a slim band underneath
+    # --- probability streams with their decoded episodes as a band underneath
     for a, s, eps, nm, col in ((ax[1], s_base, eps_base, names[0], c_base), (ax[2], s_prop, eps_prop, names[1], c_prop)):
         s = s[s.record == record]
         a.plot(h(s.t_s), s.p_cal, lw=0.25, color=col, alpha=0.85)
         for x0, x1 in eps:
             a.add_patch(plt.Rectangle((h(x0), -0.30), h(x1) - h(x0), 0.19, color=col, lw=0, clip_on=False))
         a.set(ylim=(-0.34, 1.05), yticks=[0, 0.5, 1])
-        a.set_ylabel(f"{nm}\n$p_t$", fontsize=6, rotation=0, ha="right", va="center", labelpad=3)
-        a.text(-0.075, -0.215, "episodes", transform=a.get_yaxis_transform(), fontsize=5.2,
-               color=col, va="center", ha="left")
+        a.set_ylabel(f"{nm}  $p_t$", fontsize=6, rotation=0, ha="right", va="center")
+        a.text(-0.085, -0.215, "episodes", transform=a.get_yaxis_transform(), fontsize=5.2,
+               color=col, va="center", ha="right")
         a.text(0.012, 0.44, f"{len(eps)} decoded episodes", transform=a.transAxes, fontsize=5.6, color=col,
                ha="left", va="center", fontweight="bold")
 
-    # --- cumulative AF burden: the reference as a wide light band, each method as a thin line on top
+    # --- cumulative AF burden: reference as a wide grey band, each method as a thin line on top
     ref = s_prop[(s_prop.record == record) & s_prop.valid]
     t_ref = ref.t_s.to_numpy()
     cum_ref = 100 * np.cumsum(ref.r.to_numpy() >= 0.5) / np.arange(1, len(t_ref) + 1)
@@ -381,31 +381,27 @@ def figure2(record, s_base, s_prop, eps_base, eps_prop, tab, out=None, names=("C
         for x0, x1 in eps:
             on |= (t >= x0) & (t < x1)
         cum = 100 * np.cumsum(on) / np.arange(1, len(t) + 1)
-        curves[nm] = (t, cum, col)
+        curves[nm] = (t, cum, col, ls)
         ax[3].plot(h(t), cum, color=col, lw=0.9, ls=ls, label=nm, zorder=2)
-    # the three curves nearly coincide, so an inset shows each method's running burden error
-    ins = ax[3].inset_axes([0.055, 0.12, 0.26, 0.42])
-    span = 0.0
-    for nm, (t, cum, col) in curves.items():
-        m = t > t[0] + 600                       # ignore the start-up transient of a running mean
-        err = cum[m] - np.interp(t[m], t_ref, cum_ref)
-        span = max(span, np.abs(err).max())
-        ins.plot(h(t[m]), err, color=col, lw=0.8)
-    ins.axhline(0, color="#b9c0c7", lw=1.0)
-    ins.set_ylim(-1.15 * span, 1.15 * span)
-    ins.set_title("burden error (pp)", fontsize=5.0, color=INK, pad=1.5)
-    ins.tick_params(labelsize=4.6, length=2, pad=1)
-    ins.set_facecolor("white")
-    ax[3].set_ylabel("cumulative\nburden (%)", fontsize=6, rotation=0, ha="right", va="center", labelpad=3)
-    ax[3].set_xlabel("time (h)", fontsize=6.5)
-    ax[3].legend(frameon=False, fontsize=5.4, ncol=3, loc="lower right", borderaxespad=0.2, handlelength=1.8)
+    ax[3].set_ylabel("cumulative\nburden (%)", fontsize=6, rotation=0, ha="right", va="center")
+    ax[3].legend(frameon=False, fontsize=5.4, ncol=3, loc="lower left", borderaxespad=0.2, handlelength=1.8)
 
-    for a in ax:                       # all row labels aligned on one column
-        a.yaxis.set_label_coords(-0.075, 0.5)
-    lim = (0, h(max(s_prop[s_prop.record == record].t_s.max(), tab.end_s.max())))
-    for a in ax:
-        a.set_xlim(lim)
-    for a in ax[:3]:
+    # --- running burden error, in its own row so the three curves above stay readable
+    span = 0.0
+    for nm, (t, cum, col, ls) in curves.items():
+        m = t > t[0] + 600                      # ignore the start-up transient of a running mean
+        err = cum[m] - np.interp(t[m], t_ref, cum_ref)
+        span = max(span, float(np.abs(err).max()))
+        ax[4].plot(h(t[m]), err, color=col, lw=0.9, ls=ls)
+    ax[4].axhline(0, color="#b9c0c7", lw=1.4)
+    ax[4].set_ylim(-1.2 * span, 1.2 * span)
+    ax[4].set_ylabel("burden\nerror (pp)", fontsize=6, rotation=0, ha="right", va="center")
+    ax[4].set_xlabel("time (h)", fontsize=6.5)
+
+    for a in ax:                                # every row label on the same column
+        a.yaxis.set_label_coords(-0.085, 0.5)
+        a.set_xlim(0, h(max(s_prop[s_prop.record == record].t_s.max(), tab.end_s.max())))
+    for a in ax[:4]:
         a.set_xticklabels([])
     ax[0].set_title(f"Record {record}", fontsize=7.4, fontweight="bold", loc="left", color=INK, pad=4)
     return _save(fig, out)
