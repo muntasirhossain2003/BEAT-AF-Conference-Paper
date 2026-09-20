@@ -362,8 +362,8 @@ def figure2(record, s_base, s_prop, eps_base, eps_prop, tab, out=None, names=("C
             a.add_patch(plt.Rectangle((h(x0), -0.30), h(x1) - h(x0), 0.19, color=col, lw=0, clip_on=False))
         a.set(ylim=(-0.34, 1.05), yticks=[0, 0.5, 1])
         a.set_ylabel(f"{nm}\n$p_t$", fontsize=6, rotation=0, ha="right", va="center", labelpad=3)
-        a.text(-0.006, -0.205, "decoded\nepisodes", transform=a.get_yaxis_transform(), fontsize=5,
-               color=col, va="center", ha="right", linespacing=1.2)
+        a.text(-0.006, -0.215, "episodes", transform=a.get_yaxis_transform(), fontsize=5.2,
+               color=col, va="center", ha="right")
         a.text(0.012, 0.44, f"{len(eps)} decoded episodes", transform=a.transAxes, fontsize=5.6, color=col,
                ha="left", va="center", fontweight="bold")
 
