@@ -40,6 +40,7 @@ def label_alignment_check(store, n=20, seed=0, out=None):
 
 
 INK, EDGE, FILL, ACCENT, AF_C = "#1b1b1b", "#31537a", "#eaf0f8", "#b8860b", "#8c6d1f"
+MUTED = "#5a6470"
 
 # one basic colour per stage: blue input, green encoder, orange temporal, purple heads, red decoder
 STAGE = {"input": ("#1f77b4", "#dce9f5"), "encoder": ("#2ca02c", "#dff0df"), "temporal": ("#ff7f0e", "#ffeada"),
@@ -196,7 +197,7 @@ def _panel_a(ax, cfg, snippet=None):
 
     # --- joint objective
     col, tint = STAGE["loss"]
-    _box(ax, 0.505, 0.095, 0.490, 0.250, "", fc=tint, ec=col, lw=0.8, zorder=0)
+    _box(ax, 0.505, 0.095, 0.490, 0.250, "", fc="white", ec=col, lw=0.8, zorder=0)
     ax.text(0.522, 0.308, "joint objective", fontsize=5.6, color=col, fontweight="bold")
     terms = [(r"$\mathcal{L}_{state}$", "soft occupancy BCE", "1", STAGE["heads"][0]),
              (r"$\mathcal{L}_{tr}$", "focal onset/offset", f"{lc['lambda_tr']:g}", STAGE["heads"][0]),
@@ -420,36 +421,76 @@ def figure2(record, s_base, s_prop, eps_base, eps_prop, tab, out=None, names=("C
     return _save(fig, out)
 
 
+DUR_LABEL = {"frag_30_60": "30-60 s", "frag_60_300": "1-5 min", "frag_300_1800": "5-30 min",
+             "frag_1800_inf": "> 30 min"}
+
+
 def figure3(tradeoff, per_by_method, out=None):
-    """Fig. 3: (a) false episodes vs episode sensitivity across decoder thresholds; (b) burden Bland-Altman;
-    (c) fragmentation by episode-duration group."""
-    fig, ax = plt.subplots(1, 3, figsize=(7.2, 2.3))
+    """Fig. 3 (Sec. 7.2): (a) false episodes vs episode sensitivity across decoder thresholds;
+    (b) burden Bland-Altman agreement; (c) fragmentation by episode-duration group."""
+    names = list(per_by_method)
+    c_base, c_prop = STAGE["temporal"][0], STAGE["decoder"][0]
+    col = {n: (c_prop if "BEAT" in n else c_base) for n in set(names) | set(tradeoff)}
+    short = lambda n: "BEAT-AF" if "BEAT" in n else "CNN-GRU"
+
+    fig = plt.figure(figsize=(7.16, 2.75), facecolor="white")
+    gs = fig.add_gridspec(1, 3, wspace=0.40, left=0.068, right=0.982, top=0.830, bottom=0.300)
+    ax = [fig.add_subplot(gs[i]) for i in range(3)]
+    titles = [("(a)  alarms vs sensitivity", "one marker per decoder threshold; lower is better"),
+              ("(b)  burden agreement", "one marker per record; dashed: 95% LoA"),
+              ("(c)  fragmentation by duration", "extra episodes per reference episode")]
+    for a, (t, sub) in zip(ax, titles):
+        a.set_facecolor("white")
+        a.tick_params(labelsize=6.4)
+        a.set_title(t, loc="left", fontsize=7.6, fontweight="bold", color=INK, pad=12)
+        a.text(0.0, 1.025, sub, transform=a.transAxes, fontsize=5.9, color=MUTED, va="bottom")
+
+    # --- (a) the alarm/sensitivity trade-off, log scale so both clusters are readable
     for name, df in tradeoff.items():
-        ax[0].plot(df.episode_sensitivity, df.fe24, marker="o", ms=2, lw=1, label=name)
-    ax[0].set_xlabel("episode sensitivity")
-    ax[0].set_ylabel("false episodes / 24 h")
-    ax[0].legend(frameon=False, fontsize=6)
-    ax[0].set_title("(a)", loc="left")
-    for name, per in per_by_method.items():
-        ba = E.bland_altman(per)
-        ax[1].scatter(ba["mean"], ba["diff"], s=6, label=f"{name} (bias {ba['bias']:.1f})")
-        ax[1].axhline(ba["bias"], lw=0.6, color=ax[1].collections[-1].get_facecolor()[0])
+        ax[0].plot(df.episode_sensitivity, df.fe24, marker="s" if "BEAT" in name else "o", ms=2.6, lw=1.2,
+                   color=col[name], label=short(name))
+    ax[0].set_yscale("log")
+    ax[0].set_xlabel("episode sensitivity", fontsize=7.4)
+    ax[0].set_ylabel("false episodes / 24 h", fontsize=7.4)
+    ax[0].legend(frameon=False, fontsize=6.6, handlelength=1.2, borderaxespad=0.2, loc="upper left")
+
+    # --- (b) burden agreement; the legend sits under the panel so no point is hidden by it
+    handles = []
+    for name in names:
+        ba = E.bland_altman(per_by_method[name])
+        ax[1].scatter(ba["mean"], ba["diff"], s=7, color=col[name], edgecolor="none", alpha=0.85,
+                      label=f"{short(name)}, bias {ba['bias']:+.1f} pp")
+        ax[1].axhline(ba["bias"], lw=0.8, color=col[name])
         for l in ba["loa"]:
-            ax[1].axhline(l, lw=0.5, ls="--", color=ax[1].collections[-1].get_facecolor()[0])
-    ax[1].set_xlabel("mean burden (%)")
-    ax[1].set_ylabel("predicted - reference (pp)")
-    ax[1].legend(frameon=False, fontsize=5)
-    ax[1].set_title("(b)", loc="left")
-    width = 0.8 / max(len(per_by_method), 1)
-    for i, (name, per) in enumerate(per_by_method.items()):
-        pooled = E.pooled_metrics(per)
-        keys = [k for k in pooled if k.startswith("frag_") and k != "frag_record"]
-        ax[2].bar(np.arange(len(keys)) + i * width, [pooled[k] for k in keys], width, label=name)
-    ax[2].set_xticks(np.arange(len(keys)) + width * (len(per_by_method) - 1) / 2)
-    ax[2].set_xticklabels([k.replace("frag_", "").replace("_", "-") + " s" for k in keys], rotation=30, fontsize=6)
-    ax[2].set_ylabel("fragmentation index")
-    ax[2].set_title("(c)", loc="left")
-    fig.tight_layout()
+            ax[1].axhline(l, lw=0.7, ls="--", color=col[name], alpha=0.8)
+    ax[1].axhline(0, lw=0.6, color="#b9c0c7", zorder=0)
+    ax[1].set_xlabel("mean burden (%)", fontsize=7.4)
+    ax[1].set_ylabel("predicted - reference (pp)", fontsize=7.4)
+    ba_p = E.bland_altman(per_by_method[[n for n in names if "BEAT" in n][0]])
+    for y, tx in ((ba_p["loa"][1], "+1.96 SD"), (ba_p["bias"], "bias"), (ba_p["loa"][0], "-1.96 SD")):
+        ax[1].text(0.995, y, tx, transform=ax[1].get_yaxis_transform(), fontsize=5.6, color=MUTED,
+                   va="bottom", ha="right")
+    ax[1].legend(frameon=False, fontsize=6.4, handlelength=0.9, borderaxespad=0.0, scatterpoints=1,
+                 loc="upper center", bbox_to_anchor=(0.5, -0.26), ncol=1, labelspacing=0.35)
+
+    # --- (c) fragmentation by reference episode duration
+    pooled = {n: E.pooled_metrics(per_by_method[n]) for n in names}
+    keys = [k for k in pooled[names[0]] if k.startswith("frag_") and k != "frag_record"]
+    width = 0.8 / max(len(names), 1)
+    for i, n in enumerate(names):
+        v = [max(pooled[n][k], 1e-3) for k in keys]
+        ax[2].bar(np.arange(len(keys)) + i * width, v, width, color=col[n], edgecolor=col[n], lw=0.8,
+                  label=short(n))
+        for x, y in zip(np.arange(len(keys)) + i * width, v):
+            ax[2].text(x, y * 1.15, f"{y:.2f}", ha="center", va="bottom", fontsize=5.8, color=INK)
+    ax[2].set_yscale("log")
+    ax[2].set_xticks(np.arange(len(keys)) + width * (len(names) - 1) / 2)
+    ax[2].set_xticklabels([DUR_LABEL.get(k, k) for k in keys], fontsize=5.9)
+    ax[2].set_xlabel("reference episode duration", fontsize=7.4)
+    ax[2].set_ylabel("fragmentation index (log)", fontsize=7.4)
+    ax[2].set_ylim(top=max(max(pooled[n][k] for k in keys) for n in names) * 6)
+    ax[2].legend(frameon=False, fontsize=6.6, handlelength=1.0, borderaxespad=0.2, loc="upper left")
     if out:
         fig.savefig(out)
+        fig.savefig(str(out).replace(".pdf", ".png"), dpi=400)
     return fig
