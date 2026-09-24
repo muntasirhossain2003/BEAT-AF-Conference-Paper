@@ -237,9 +237,11 @@ def _targets_axes(fig, gs, cfg, t_s, r, q_on, q_off, onset_s, offset_s, rr_t=Non
     ax1.axhspan(tc["stable_high"], 1.05, color="#e8eef6", lw=0)
     ax1.axhspan(-0.05, tc["stable_low"], color="#e8eef6", lw=0)
     ax1.plot(tmin, r, color=INK, lw=1.1)
-    for y, lab, va in ((tc["stable_high"], "stable AF", "bottom"), (tc["stable_low"], "stable non-AF", "top")):
+    # the non-AF label sits on the left, where the curve is flat, so the falling edge cannot cross it
+    for y, lab, va, x, ha in ((tc["stable_high"], "stable AF", "bottom", 0.985, "right"),
+                              (tc["stable_low"], "stable non-AF", "top", 0.015, "left")):
         ax1.axhline(y, color="#8b95a1", lw=0.5, ls=":")
-        ax1.text(0.985, y, lab, fontsize=4.7, va=va, ha="right", color="#4a5563", transform=ax1.get_yaxis_transform())
+        ax1.text(x, y, lab, fontsize=4.7, va=va, ha=ha, color="#4a5563", transform=ax1.get_yaxis_transform())
     ax1.text(0.02, 0.50, "transition", fontsize=4.7, color="#4a5563", transform=ax1.transAxes)
     ax1.set(ylim=(-0.05, 1.05), yticks=[0, 0.5, 1])
     ax1.set_ylabel("occupancy\n$r_t$  (Eq. 6)", fontsize=5.8, rotation=0, ha="right", va="center", labelpad=2)
