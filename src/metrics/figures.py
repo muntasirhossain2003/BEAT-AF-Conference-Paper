@@ -452,7 +452,8 @@ def figure3(tradeoff, per_by_method, out=None):
     ax[0].set_yscale("log")
     ax[0].set_xlabel("episode sensitivity", fontsize=7.4)
     ax[0].set_ylabel("false episodes / 24 h", fontsize=7.4)
-    ax[0].legend(frameon=False, fontsize=6.6, handlelength=1.2, borderaxespad=0.2, loc="upper left")
+    ax[0].legend(frameon=False, fontsize=6.6, handlelength=1.2, borderaxespad=0.0, loc="upper center",
+                 bbox_to_anchor=(0.5, -0.26), ncol=2, columnspacing=1.4)
 
     # --- (b) burden agreement; the legend sits under the panel so no point is hidden by it
     handles = []
@@ -489,7 +490,8 @@ def figure3(tradeoff, per_by_method, out=None):
     ax[2].set_xlabel("reference episode duration", fontsize=7.4)
     ax[2].set_ylabel("fragmentation index (log)", fontsize=7.4)
     ax[2].set_ylim(top=max(max(pooled[n][k] for k in keys) for n in names) * 6)
-    ax[2].legend(frameon=False, fontsize=6.6, handlelength=1.0, borderaxespad=0.2, loc="upper left")
+    ax[2].legend(frameon=False, fontsize=6.6, handlelength=1.0, borderaxespad=0.0, loc="upper center",
+                 bbox_to_anchor=(0.5, -0.26), ncol=2, columnspacing=1.4)
     if out:
         fig.savefig(out)
         fig.savefig(str(out).replace(".pdf", ".png"), dpi=400)
