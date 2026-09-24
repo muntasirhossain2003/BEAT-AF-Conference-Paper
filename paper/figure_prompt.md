@@ -4,10 +4,12 @@
 
 Only **Figure 1 (the framework)** is a schematic, so an image model may draw it.
 
-**Figures 1b, 2 and 3 are plots of measured data.** If an image model "draws" them it invents the
-waveform, the probability stream, the 84 record points and the bar heights. Putting fabricated data in
-a paper is misconduct, not a style choice. For those three, give the prompt to a *coding* AI and have
-it write matplotlib code that reads the files named below. Prompts B, C and D are written that way.
+**Figures 2, 3 and 4 are plots of measured data.** If an image model "draws" them it invents the
+waveform, the probability stream, the 84 record points and the bar heights, and fabricated data in a
+paper is misconduct rather than a style choice. Prompts B, C and D are therefore written for a coding
+AI: each names the exact source file or record and every value that must appear, so the figure is
+plotted from the analysis instead of imagined. If you do paste them into an image model anyway, the
+tables in each prompt are the values it must reproduce exactly.
 
 Every number in these prompts comes from `configs/beat_af.json` and `results/`. Do not let the model
 round, rename or "improve" any of them.
@@ -100,68 +102,162 @@ Fix these in whatever replaces it.
 
 ---
 
-## Prompt B — Figure 1b, boundary-aware targets (coding AI)
+## Prompt B — Figure 2, boundary-aware targets
 
-> Write matplotlib code producing a single-column figure, 3.6 × 3.35 inches, white background, three
-> stacked panels sharing one time axis in minutes, for one annotated AF episode.
+**What it shows.** How one annotated AF episode becomes the three supervision signals the model is
+trained on. Single-column figure, 3.6 × 3.35 inches, white background, three stacked panels sharing one
+time axis.
+
+**Data.** LTAFDB record 120, the isolated reference episode lasting 246 s — the first episode whose
+duration is between 120 and 420 s with no other episode within 180 s on either side. Plot the window
+index from 100 s before its onset to 100 s after its offset. Time axis in minutes, zero at the onset,
+so the offset falls at +4.1 min.
+
+**Parameters that must appear correctly.** Window length L = 30 s, stride S = 5 s, boundary half-width
+δ_b = 30 s, Gaussian width σ_b = 10 s, stable band thresholds 0.1 and 0.9.
+
+> Write matplotlib code that produces a single-column scientific figure, 3.6 × 3.35 inches, white
+> background, with three vertically stacked panels that share one x-axis in minutes running from about
+> −1.7 to +5.8, with 0 at the annotated onset of an AF episode and +4.1 at its offset. Draw thin
+> vertical dashed lines at 0 and +4.1 through all three panels, labelled "onset" and "offset" once, at
+> the top.
 >
-> Data: load LTAFDB record 120 through this repository's `RecordStore`, take the isolated reference
-> episode of 246 s (duration between 120 and 420 s, no other episode within 180 s), and plot the window
-> index rows from 100 s before its onset to 100 s after its offset.
+> **Top panel — RR tachogram.** Scatter or thin step line of RR interval in seconds against time, from
+> the record's R-peaks. Inside the episode the intervals are visibly irregular and scattered over
+> roughly 0.4 to 1.1 s; outside it they are regular and tightly clustered. Y-label "RR (s)".
 >
-> Panel 1: the RR tachogram from the record's R-peaks, visibly irregular inside the episode.
-> Panel 2: the soft occupancy target r_t, with the stable and transition bands shaded.
-> Panel 3: the one-sided onset and offset targets q_on and q_off, each exactly zero before its own
-> boundary.
+> **Middle panel — soft occupancy target.** A single curve r_t against time, where r_t is the fraction
+> of the 30 s window ending at t that the reference annotation marks as AF, so the curve rises smoothly
+> from 0 to 1 over 30 s after the onset, sits at 1 through the episode, and falls back to 0 over 30 s
+> after the offset. Shade the horizontal band r ≤ 0.1 and label it "stable non-AF", the band
+> 0.1 < r < 0.9 and label it "transition", and the band r ≥ 0.9 and label it "stable AF", using three
+> tints of one colour. Y-ticks at 0 and 1 only. Y-label "$r_t$".
 >
-> Style: Arial bold throughout; tick labels 5.8 pt, axis titles 6.5 pt; no top or right spines; basic
-> colours, no red; y-axis labels horizontal and right-aligned so they never rotate into the ticks;
-> legends outside the data area. Mark the annotated onset and offset with thin vertical lines across
-> all three panels.
+> **Bottom panel — one-sided transition targets.** Two curves. $q^{on}_t$ is a Gaussian bump of width
+> σ = 10 s that peaks at the onset and is **exactly zero everywhere before the onset**; $q^{off}_t$ is
+> the same shape at the offset and is **exactly zero everywhere before the offset**. Draw $q^{on}$ as a
+> solid line and $q^{off}$ dashed, in two different basic colours. This one-sidedness is the point of
+> the panel: the targets never appear before the event they mark, so the task stays detection and never
+> becomes forecasting. Y-ticks at 0 and 1 only. Y-label "$q_t$". X-label "time (min)".
+>
+> **Style for all three panels.** Arial bold throughout; tick labels 5.8 pt, axis titles 6.5 pt, inline
+> annotations 5.2 pt. No top or right spine. Basic colours, no red. Y-axis labels horizontal and
+> right-aligned rather than rotated, all three aligned at the same x offset so they form a clean column
+> down the left edge. One legend per panel where needed, frameless, placed where it covers no data.
+> Nothing may overlap a tick label or a panel border.
 
 ---
 
-## Prompt C — Figure 2, representative record timeline (coding AI)
+## Prompt C — Figure 3, novelty evidence
 
-> Write matplotlib code producing a double-column figure, 7.16 × 3.35 inches, white background, five
-> stacked panels sharing a time axis in hours, for one full ~24 h LTAFDB record.
+**What it shows.** The three measurements that carry the paper's claim, side by side. Double-column
+figure, 7.16 × 2.75 inches, white background, three panels. Two methods throughout: **CNN-GRU**
+(orange, circles) and **BEAT-AF** (teal, squares). No red anywhere.
+
+**Panel (a) data** — from `results/figures/fig3a_tradeoff.csv`, decoder threshold sweep:
+
+| method | threshold | episode sensitivity | false episodes / 24 h |
+|---|---|---|---|
+| CNN-GRU | 0.30 | 0.294 | 80.6 |
+| CNN-GRU | 0.40 | 0.297 | 72.2 |
+| CNN-GRU | 0.50 | 0.318 | 62.2 |
+| CNN-GRU | 0.60 | 0.335 | 62.2 |
+| CNN-GRU | 0.70 | 0.357 | 77.1 |
+| CNN-GRU | 0.80 | 0.355 | 104.2 |
+| CNN-GRU | 0.90 | 0.324 | 151.2 |
+| BEAT-AF | 0.50 | 0.153 | 8.32 |
+| BEAT-AF | 0.60 | 0.145 | 6.54 |
+| BEAT-AF | 0.70 | 0.138 | 5.24 |
+| BEAT-AF | 0.80 | 0.129 | 3.97 |
+| BEAT-AF | 0.90 | 0.115 | 2.41 |
+
+**Panel (b) data** — 84 records per method; CNN-GRU bias −2.69 pp, limits of agreement −39.6 to +34.2;
+BEAT-AF bias −0.56 pp, limits −39.9 to +38.8.
+
+**Panel (c) data** — fragmentation index by reference episode duration:
+
+| duration group | CNN-GRU | BEAT-AF |
+|---|---|---|
+| 30–60 s | 0.096 | 0.001 |
+| 1–5 min | 0.290 | 0.005 |
+| 5–30 min | 0.945 | 0.034 |
+| > 30 min | 18.37 | 1.32 |
+
+> Write matplotlib code producing a double-column scientific figure, 7.16 × 2.75 inches, white
+> background, with three panels side by side comparing two methods, CNN-GRU in orange and BEAT-AF in
+> teal. No red. Each panel carries a bold left-aligned title, a small grey one-line subtitle directly
+> underneath it explaining what a single marker means, and its **legend below the axes rather than
+> inside the data area**, all three legends sitting on the same baseline.
 >
-> Choose the record by a reproducible rule, not by eye: the record with the **median** improvement in
-> false episodes per 24 h between the baseline and BEAT-AF. State the rule in the caption.
+> **Panel (a)** — title "(a)  alarms vs sensitivity", subtitle "one marker per decoder threshold; lower
+> is better". Plot false episodes per 24 h on a logarithmic y-axis against episode sensitivity on a
+> linear x-axis, one connected line per method through its own threshold points, circles for CNN-GRU
+> and squares for BEAT-AF. The two methods form two widely separated clusters with empty space between
+> them: that separation is the finding, so do not rescale, crop or bridge it. X-label "episode
+> sensitivity", y-label "false episodes / 24 h". Legend below: two entries in one row.
 >
-> Rows, top to bottom: (1) the reference rhythm as a thin ribbon; (2) the baseline calibrated
-> probability with its decoded episodes drawn as a bar underneath; (3) the BEAT-AF calibrated
-> probability with its decoded episodes likewise; (4) the cumulative burden estimate of both methods
-> against the reference; (5) the running burden error.
+> **Panel (b)** — title "(b)  burden agreement", subtitle "one marker per record; dashed: 95% LoA".
+> A Bland–Altman plot of record-level AF burden: x is the mean of predicted and reference burden in
+> percent, spanning 0 to 100; y is predicted minus reference in percentage points, spanning about −100
+> to +100. One small semi-transparent marker per record for each method, overlaid. For each method draw
+> a solid horizontal line at its bias and dashed horizontal lines at bias ± 1.96 SD, in that method's
+> colour. Put a thin grey line at y = 0 behind everything. Label the three BEAT-AF lines inside the
+> right edge of the axes with small grey text: "+1.96 SD", "bias", "−1.96 SD". X-label "mean burden
+> (%)", y-label "predicted − reference (pp)". Legend below, two rows, each naming the method and its
+> bias in pp.
 >
-> Style: white background, Arial bold, tick labels 5.8 pt, axis titles 6 pt, basic colours and no red;
-> the two methods keep one colour each across every row. Y-axis labels horizontal, right-aligned,
-> aligned with one another at a fixed x offset so they form a clean column. One shared legend below the
-> last panel. No label may overlap a tick, and the episode bars must sit outside the probability axes,
-> not on top of the curves.
+> **Panel (c)** — title "(c)  fragmentation by duration", subtitle "extra episodes per reference
+> episode". Grouped bars, four duration categories on the x-axis labelled "30-60 s", "1-5 min",
+> "5-30 min", "> 30 min", two bars per category. Logarithmic y-axis, because the values span 0.001 to
+> 18.4 and a linear axis erases everything but the last group; floor the plotted value at 0.001 so that
+> a near-zero bar is still a visible stub. Print each bar's value above it to two decimals. X-label
+> "reference episode duration", y-label "fragmentation index (log)". Legend below: two entries in one
+> row.
+>
+> **Style for all three.** Arial bold; tick labels 6.4 pt, axis titles 7.4 pt, panel titles 7.6 pt,
+> subtitles 5.9 pt in grey, bar value labels 5.8 pt. No top or right spines. Leave enough horizontal
+> space between panels that no y-axis label, tick or inline annotation of one panel touches its
+> neighbour.
 
 ---
 
-## Prompt D — Figure 3, novelty evidence (coding AI)
+## Prompt D — Figure 4, representative record timeline
 
-> Write matplotlib code producing a double-column figure, 7.16 × 2.75 inches, white background, three
-> panels side by side, comparing "CNN-GRU" (orange) against "BEAT-AF" (teal). No red.
+**What it shows.** A full day of one recording, with both methods decoded against the reference, so a
+reader can see the difference the paper measures. Double-column figure, 7.16 × 3.35 inches, white
+background, five stacked panels sharing one x-axis in hours.
+
+**Which record, and why.** LTAFDB record **10**, chosen by a reproducible rule, not by eye: the record
+with the **median** improvement in false episodes per 24 h between the two methods. State that rule in
+the caption — a reviewer will ask.
+
+**The numbers for record 10.** 25.57 valid hours; 16 reference episodes; CNN-GRU decodes **26**
+episodes, BEAT-AF decodes **9**; reference burden 66.98%, CNN-GRU 64.68% (−2.30 pp), BEAT-AF 67.01%
+(+0.03 pp); false episodes per 24 h 23.5 against 6.6; fragmentation 1.31 against 0.00.
+
+> Write matplotlib code producing a double-column scientific figure, 7.16 × 3.35 inches, white
+> background, with five stacked panels of unequal height sharing one x-axis in hours from 0 to about
+> 25.6. Two methods throughout, CNN-GRU in orange and BEAT-AF in teal, each keeping its colour in every
+> row. No red.
 >
-> Each panel has a bold left-aligned title and a small grey one-line subtitle under it explaining what
-> a marker means. Each panel's legend sits **below** its axes, not inside the data area.
+> **Row 1, short** — the reference rhythm as a single thin horizontal ribbon along the row, filled dark
+> gold where the annotation marks AF and left blank elsewhere. Y-label "reference AF".
 >
-> (a) "alarms vs sensitivity", subtitle "one marker per decoder threshold; lower is better".
->     Read `results/figures/fig3a_tradeoff.csv`; plot `fe24` against `episode_sensitivity`, one line per
->     method, circles for the baseline and squares for BEAT-AF. Logarithmic y-axis.
-> (b) "burden agreement", subtitle "one marker per record; dashed: 95% LoA". A Bland–Altman plot of
->     record-level AF burden: x is the mean of predicted and reference burden in percent, y is
->     predicted minus reference in percentage points, one marker per record for each method, a solid
->     line at each method's bias and dashed lines at bias ± 1.96 SD, labelled "+1.96 SD", "bias",
->     "−1.96 SD" inside the right edge. The legend below must carry each method's bias.
-> (c) "fragmentation by duration", subtitle "extra episodes per reference episode". Grouped bars of the
->     fragmentation index by reference episode duration, categories "30-60 s", "1-5 min", "5-30 min",
->     "> 30 min", logarithmic y-axis so near-zero bars stay visible, each bar labelled with its value to
->     two decimals.
+> **Row 2** — the CNN-GRU calibrated probability $p_t$ as a thin line, y from 0 to 1 with ticks at 0 and
+> 1 only. Directly beneath the axes, outside the plotting area, a thin bar showing that method's decoded
+> episodes as filled blocks. Y-label "CNN-GRU, $p_t$", and a small label "episodes" beside the bar.
 >
-> Style: Arial bold, tick labels 6.4 pt, axis titles 7.4 pt, titles 7.6 pt, subtitles 5.9 pt grey; no
-> top or right spines. Nothing may overlap between neighbouring panels.
+> **Row 3** — the same for BEAT-AF. The visual contrast between rows 2 and 3 is the point of the figure:
+> 26 decoded blocks against 9.
+>
+> **Row 4** — cumulative AF burden over the recording: the reference as a thick neutral line, each
+> method as a thinner coloured line. Y-label "cumulative burden".
+>
+> **Row 5, short** — the running burden error of each method, predicted minus reference in percentage
+> points, with a thin grey line at zero. Y-label "burden error (pp)". X-label "time (h)".
+>
+> **Style.** Arial bold; tick labels 5.8 pt, axis titles 6 pt, inline labels 5.2 pt. No top or right
+> spines. Every y-axis label horizontal and right-aligned, and all five aligned at the same x offset so
+> they form a clean column down the left edge — none may rotate, wrap or collide with a tick. A single
+> shared legend below the bottom panel, frameless, naming the reference and the two methods. The episode
+> bars must sit outside the probability axes, never drawn on top of the curves.
