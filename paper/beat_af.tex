@@ -205,7 +205,28 @@ Permuting window embeddings within duration-matched blocks at test time, which p
 \end{figure*}
 
 \subsection{Ablations}
-Removing the causal decoder is by far the most damaging change: $\mathrm{FE}_{24}$ rises from 6.5 to 119.2 and fragmentation from 0.108 to 2.043. The joint objective, in contrast, does not earn its place on these data: the state-loss-only variant reaches 5.5 false episodes per 24\,h with fragmentation 0.072, and removing the topology or transition terms gives 3.4 and 3.7 with fragmentation 0.061 and 0.070. The best overall variant fuses the RR branch with oracle R-peaks (2.3 false episodes per 24\,h, burden MAE 6.09\,pp), indicating that QRS-detection robustness, not classifier capacity, limits the RR pathway.
+Table~\ref{tab:ablation} isolates each component, every variant carrying its own inner-validation decoder tuning. Only one effect is larger than run-to-run variation. Removing the causal decoder raises $\mathrm{FE}_{24}$ from 6.5 to 119.2 and fragmentation from 0.108 to 2.043, roughly twenty times the full model and far outside its seed-to-seed range: the decoder, not the auxiliary objectives, produces the monitoring behaviour. The loss ablations must be read against that range. Over three seeds the full model spans 2.6--6.5 $\mathrm{FE}_{24}$ and 0.018--0.108 fragmentation, and every loss ablation falls inside it, so the joint objective is not shown to help, but neither is it shown to hurt; the seed reported here is the least favourable of the three for the full model. Fusing the RR branch with oracle R-peaks is the best variant overall, indicating that QRS-detection robustness rather than classifier capacity limits the RR pathway, though oracle peaks make it an upper bound rather than a deployable system.
+
+\begin{table}[!t]
+\caption{Compact ablation, internal out-of-fold LTAFDB, seed 0. For scale, the full model over three seeds spans 2.6--6.5 $\mathrm{FE}_{24}$ and 0.018--0.108 fragmentation. Morphology-only is the primary system and is omitted as a duplicate row}
+\label{tab:ablation}
+\centering
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrr}
+\toprule
+Variant & Ep.\ sens. & $\mathrm{FE}_{24}$ & Frag. & Burden (pp) \\
+\midrule
+BEAT-AF (full) & 0.142 & 6.5 & 0.108 & 7.77 \\
+No transition & 0.128 & 3.7 & 0.070 & 7.92 \\
+No burden & 0.144 & 3.8 & 0.072 & 8.22 \\
+No topology & 0.148 & 3.4 & 0.061 & 7.87 \\
+State loss only & 0.151 & 5.5 & 0.072 & 7.85 \\
+No decoder & 0.293 & 119.2 & 2.043 & 7.05 \\
+RR only & 0.134 & 11.3 & 0.139 & 6.61 \\
+Fused, oracle R-peaks & 0.145 & \textbf{2.3} & \textbf{0.029} & \textbf{6.09} \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \subsection{The attainable ceiling}
 Because episode sensitivity fell below the baselines, we measured what is attainable. Thresholding the \emph{reference} occupancy target yields a perfect window-level detector, and scoring it with the same matching rule bounds every causal window-based method. Over all 84 records and 2654 reference episodes the ceiling is 0.538 episode sensitivity at $L=10$\,s, 0.274 at 30\,s and 0.156 at 60\,s, while false episodes remain near 3 per day in all three cases. The cause is the gap structure of the reference standard: of the 6082 non-AF gaps separating consecutive annotated AF intervals, 64\% are shorter than 15\,s, and for those the reference occupancy itself only falls to a median of 0.75, so the boundary is invisible to any detector using 30\,s windows. Grouping folds by the window length their search selected, BEAT-AF attains 0.263 of the 0.285 ceiling at 30\,s (92\%) and 0.232 of 0.516 at 10\,s (45\%).
