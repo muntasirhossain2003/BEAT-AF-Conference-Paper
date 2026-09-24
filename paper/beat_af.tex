@@ -156,7 +156,7 @@ Episodes were matched one-to-one by maximising total temporal intersection-over-
 
 \section{Results}
 \subsection{Main performance}
-Table~\ref{tab:main} reports the internal out-of-fold and locked external results. BEAT-AF reduced $\mathrm{FE}_{24}$ by 93\% internally and 99\% externally, reduced fragmentation by 94\%, and raised external episode precision from 0.07 to 0.79, while window AUROC was preserved. Paired record-level bootstrap gives $-83.4$ false episodes per 24\,h ($[-123.7,-50.6]$, Holm $p<10^{-8}$) and $-1.59$ fragmentation ($[-3.45,-0.72]$, Holm $p<10^{-7}$); the burden difference, $-0.38$\,pp ($[-3.94,3.80]$), is not significant. Episode sensitivity fell from 0.34 to 0.14 internally, and the merging index rose from 0.17 to 2.10.
+Table~\ref{tab:main} reports the internal out-of-fold and locked external results. BEAT-AF reduced $\mathrm{FE}_{24}$ by 93\% internally and 99\% externally, reduced fragmentation by 94\%, and raised external episode precision from 0.07 to 0.79, while window AUROC was preserved. Paired record-level bootstrap gives $-83.4$ false episodes per 24\,h ($[-123.7,-50.6]$, Holm $p<10^{-8}$) and $-1.59$ fragmentation ($[-3.45,-0.72]$, Holm $p<10^{-7}$); the burden difference, $-0.38$\,pp ($[-3.94,3.80]$), is not significant. Episode sensitivity fell from 0.34 to 0.14 internally, and the merging index rose from 0.17 to 2.10. That loss is concentrated in short episodes: stratified by reference duration, BEAT-AF detects 0.026 of 30--60\,s episodes against 0.320 for the baseline, but 0.406 of episodes longer than 30 minutes against 0.460, so the alarm reduction is bought largely by giving up the shortest episodes. The decoder leaves 0.5\% of decisions in the uncertain state, so coverage is 0.995 and no interval is hidden from evaluation.
 
 Fig.~\ref{fig:evidence} shows the three measurements that carry this claim. Sweeping the decoder threshold moves each method along its own curve without bringing them together (a): the two occupy disjoint regimes, so no threshold makes one behave like the other. Burden agreement (b) improves only in bias, $-0.6$ against $-2.7$\,pp, with limits of agreement of comparable width, consistent with the non-significant paired difference. The separation is concentrated instead in episode structure (c), and widens with duration: fragmentation falls from 0.10 to below 0.01 for 30--60\,s episodes and from 18.37 to 1.32 beyond 30 minutes, where a long reference episode gives a window-level detector the most opportunity to break it into several alarms.
 
@@ -186,6 +186,7 @@ False episodes / 24\,h & 90.0 & \textbf{6.5} & 205.3 & \textbf{1.9} \\
 Fragmentation & 1.694 & \textbf{0.108} & 7.509 & \textbf{0.035} \\
 Merging & \textbf{0.168} & 2.098 & \textbf{0.002} & 0.071 \\
 Onset MAE (s) & \textbf{16.5} & 27.9 & \textbf{12.1} & 29.6 \\
+Offset MAE (s) & \textbf{11.1} & 28.0 & \textbf{7.4} & 22.4 \\
 Burden MAE (pp) & 8.15 & \textbf{7.77} & \textbf{15.69} & 28.58 \\
 \bottomrule
 \end{tabular}
