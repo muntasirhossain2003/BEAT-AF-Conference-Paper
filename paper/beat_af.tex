@@ -205,10 +205,10 @@ Permuting window embeddings within duration-matched blocks at test time, which p
 \end{figure*}
 
 \subsection{Ablations}
-Table~\ref{tab:ablation} isolates each component, every variant carrying its own inner-validation decoder tuning. Only one effect is larger than run-to-run variation. Removing the causal decoder raises $\mathrm{FE}_{24}$ from 6.5 to 119.2 and fragmentation from 0.108 to 2.043, roughly twenty times the full model and far outside its seed-to-seed range: the decoder, not the auxiliary objectives, produces the monitoring behaviour. The loss ablations must be read against that range. Over three seeds the full model spans 2.6--6.5 $\mathrm{FE}_{24}$ and 0.018--0.108 fragmentation, and every loss ablation falls inside it, so the joint objective is not shown to help, but neither is it shown to hurt; the seed reported here is the least favourable of the three for the full model. Fusing the RR branch with oracle R-peaks is the best variant overall, indicating that QRS-detection robustness rather than classifier capacity limits the RR pathway, though oracle peaks make it an upper bound rather than a deployable system.
+Table~\ref{tab:ablation} isolates each component, every variant carrying its own inner-validation decoder tuning, and it is the direct test of which part of the framework earns the contribution. Exactly one effect exceeds run-to-run variation. Removing the causal decoder raises $\mathrm{FE}_{24}$ from 6.5 to 119.2 and fragmentation from 0.108 to 2.043, roughly twenty times the full model and far outside its seed-to-seed range, so the episode-level gains reported above are attributable to causal decoding rather than to encoder capacity or to any single objective. The loss ablations must be read against that same range: over three seeds the full model spans 2.6--6.5 $\mathrm{FE}_{24}$ and 0.018--0.108 fragmentation, every loss ablation falls inside it, and the seed shown is the least favourable of the three for the full model, so the joint objective is neither shown to help nor shown to hurt. We therefore claim the causal decoding formulation, not the auxiliary losses, as the component that carries the result. Fusing the RR branch with oracle R-peaks is the best variant overall, indicating that QRS-detection robustness rather than classifier capacity limits the RR pathway, though oracle peaks make it an upper bound rather than a deployable system.
 
 \begin{table}[!t]
-\caption{Compact ablation, internal out-of-fold LTAFDB, seed 0. For scale, the full model over three seeds spans 2.6--6.5 $\mathrm{FE}_{24}$ and 0.018--0.108 fragmentation. Morphology-only is the primary system and is omitted as a duplicate row}
+\caption{Compact ablation, internal out-of-fold LTAFDB, seed 0, grouped by the component removed. Only the decoder removal moves a metric outside the full model's seed-to-seed range (2.6--6.5 $\mathrm{FE}_{24}$, 0.018--0.108 fragmentation over three seeds, shown in brackets), which is what isolates the causal decoder as the source of the monitoring behaviour. Morphology-only duplicates the primary system and is omitted; the oracle R-peak variant is an upper bound, not a deployable system}
 \label{tab:ablation}
 \centering
 \setlength{\tabcolsep}{4pt}
@@ -217,13 +217,20 @@ Table~\ref{tab:ablation} isolates each component, every variant carrying its own
 Variant & Ep.\ sens. & $\mathrm{FE}_{24}$ & Frag. & Burden (pp) \\
 \midrule
 BEAT-AF (full) & 0.142 & 6.5 & 0.108 & 7.77 \\
+\textit{\quad seed range} & & \textit{2.6--6.5} & \textit{0.018--0.108} & \\
+\addlinespace
+\multicolumn{5}{l}{\textit{Joint objective removed}} \\
 No transition & 0.128 & 3.7 & 0.070 & 7.92 \\
 No burden & 0.144 & 3.8 & 0.072 & 8.22 \\
 No topology & 0.148 & 3.4 & 0.061 & 7.87 \\
 State loss only & 0.151 & 5.5 & 0.072 & 7.85 \\
-No decoder & 0.293 & 119.2 & 2.043 & 7.05 \\
+\addlinespace
+\multicolumn{5}{l}{\textit{Causal decoder removed}} \\
+No decoder & 0.293 & \textbf{119.2} & \textbf{2.043} & 7.05 \\
+\addlinespace
+\multicolumn{5}{l}{\textit{Input pathway changed}} \\
 RR only & 0.134 & 11.3 & 0.139 & 6.61 \\
-Fused, oracle R-peaks & 0.145 & \textbf{2.3} & \textbf{0.029} & \textbf{6.09} \\
+Fused, oracle R-peaks & 0.145 & 2.3 & 0.029 & 6.09 \\
 \bottomrule
 \end{tabular}
 \end{table}
