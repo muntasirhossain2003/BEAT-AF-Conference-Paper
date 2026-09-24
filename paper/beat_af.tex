@@ -25,18 +25,18 @@ email@domain}
 \IEEEauthorblockN{Muntasir Hossain}
 \IEEEauthorblockA{\textit{Dept. of Computer Science}\\
 \textit{and Engineering}\\
-\textit{Institution Name}\\
-City, Country\\
+\textit{Islamic University of Technology}\\
+Dhaka, Bangladesh\\
 muntasirhossain2003@gmail.com}
 \and
 \IEEEauthorblockN{Maisha Rahman}
-\IEEEauthorblockA{\textit{Dept. of Computer Science}\\
-\textit{and Engineering}\\
-\textit{Institution Name}\\
-City, Country\\
-email@domain}
-}
+\IEEEauthorblockA{\textit{Dept. of Electrical and Electronic  }\\
+\textit{Engineering}\\
+\textit{Islamic University of Technology}\\
+Dhaka, Bangladeshy\\
+maisha.rahman012345@gmail.com}
 
+}
 \maketitle
 
 \begin{abstract}
@@ -69,8 +69,8 @@ AF burden has been studied as an endpoint in its own right: burden estimation fr
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.98\textwidth]{figures/fig1a_framework.pdf}
-\caption{The BEAT-AF framework. A causal stack of $K$ past windows is embedded by a residual CNN, summarised by a unidirectional GRU, and read out by state, onset and offset heads; a causal finite-state decoder converts the calibrated stream into episodes, boundaries and record-level burden. Solid arrows are the causal path, dashed the optional RR branch, dotted the supervision. Insets: the residual block, and the five terms of the joint objective with their weights.}
+\includegraphics[width=0.98\textwidth]{figures/fig1_framework_trim.pdf}
+\caption{The BEAT-AF framework. A causal stack of $K=12$ past windows of $L=30$\,s at stride $S=5$\,s is embedded by a residual CNN, summarised by a unidirectional GRU, and read out by state, onset and offset heads; after temperature scaling, a causal three-state decoder converts the calibrated stream into episodes, boundaries and record-level burden. Solid arrows are the causal path, dashed the optional RR branch. All decoder thresholds are tuned per outer fold and are therefore shown symbolically.}
 \label{fig:framework}
 \end{figure*}
 
@@ -140,7 +140,7 @@ where $\mathcal{L}_{state}$ is a weighted soft-target cross-entropy against $r_t
 \begin{equation}
 \mathcal{L}_{topo}=\frac{1}{N_C}\sum_C \mathrm{Huber}\!\left(\frac{\mathrm{TV}(p_C)-\mathrm{TV}(r_C)}{\mathrm{TV}(r_C)+1};\delta_T\right)
 \end{equation}
-penalises disagreement in the \emph{number} of temporal state changes, since $\mathrm{TV}(y)/2$ equals the episode count of a binary sequence.
+penalises disagreement in the \emph{number} of temporal state changes, since $\mathrm{TV}(y)/2$ equals the episode count of a binary sequence. The weights are $\lambda_{tr}=1$, $\lambda_{B}=\lambda_{T}=0.2$ and $\lambda_{S}=0.05$.
 
 \subsection{Calibration and causal episode decoder}
 State logits are calibrated by temperature scaling \cite{guo2017} fitted on validation records only. The decoder accumulates evidence causally,
