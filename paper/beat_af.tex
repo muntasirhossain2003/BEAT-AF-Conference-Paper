@@ -70,7 +70,7 @@ AF burden has been studied as an endpoint in its own right: burden estimation fr
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.98\textwidth]{figures/fig1a_framework_chat.pdf}
-\caption{The BEAT-AF framework. A causal stack of $K=12$ past windows of $L=30$\,s at stride $S=5$\,s is embedded by a residual CNN, summarised by a unidirectional GRU, and read out by state, onset and offset heads; after temperature scaling, a causal three-state decoder converts the calibrated stream into episodes, boundaries and record-level burden. Solid arrows are the causal path, dashed the optional RR branch. Decoder thresholds are tuned per outer fold and are therefore shown symbolically. Insets: the residual block, and the five terms of the joint objective with their weights.}
+\caption{The BEAT-AF framework. A causal stack of $K=12$ windows of $L=30$\,s at stride $S=5$\,s is embedded by a residual CNN, summarised by a unidirectional GRU and read out by state, onset and offset heads; after temperature scaling a causal three-state decoder emits episodes, boundaries and burden. Solid arrows: causal path; dashed: optional RR branch. Decoder thresholds are tuned per fold, hence symbolic. Insets: residual block and joint objective.}
 \label{fig:framework}
 \end{figure*}
 
@@ -163,7 +163,7 @@ Fig.~\ref{fig:evidence} shows the three measurements that carry this claim. Swee
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.90\textwidth]{figures/fig3_novelty_evidence.pdf}
-\caption{Novelty evidence, internal out-of-fold LTAFDB. (a) False episodes per 24\,h against episode sensitivity as the decoder threshold is swept; note the logarithmic ordinate. (b) Bland--Altman agreement for record-level AF burden, with bias and 95\% limits of agreement. (c) Fragmentation index by reference episode duration, logarithmic ordinate so that the near-zero bars remain visible.}
+\caption{Novelty evidence, internal out-of-fold LTAFDB. (a) False episodes per 24\,h against episode sensitivity as the decoder threshold is swept. (b) Bland--Altman agreement for record-level burden, with bias and 95\% limits. (c) Fragmentation by reference episode duration. Ordinates in (a) and (c) are logarithmic.}
 \label{fig:evidence}
 \end{figure*}
 
@@ -201,7 +201,7 @@ Permuting window embeddings within duration-matched blocks at test time preserve
 \begin{figure*}[!t]
 \centering
 \includegraphics[width=0.86\textwidth]{figures/fig2_timeline.pdf}
-\caption{Representative record, selected by the reproducible rule of median improvement in false episodes per 24\,h. Reference rhythm, both calibrated probability streams with their decoded episodes, the cumulative burden estimate and its running error. The baseline decodes 26 episodes and BEAT-AF 9 on the same record, while both track the reference burden within about 2.5 percentage points.}
+\caption{Representative record, chosen by the reproducible rule of median improvement in false episodes per 24\,h: reference rhythm, both calibrated probability streams with their decoded episodes, cumulative burden and running error. The baseline decodes 26 episodes, BEAT-AF 9, and both track reference burden within about 2.5\,pp.}
 \label{fig:timeline}
 \end{figure*}
 
