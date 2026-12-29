@@ -427,16 +427,21 @@ DUR_LABEL = {"frag_30_60": "30-60 s", "frag_60_300": "1-5 min", "frag_300_1800":
              "frag_1800_inf": "> 30 min"}
 
 
+MATCHED_COL = "#6a3d9a"
+
+
 def figure3(tradeoff, per_by_method, out=None):
     """Fig. 3 (Sec. 7.2): (a) false episodes vs episode sensitivity across decoder thresholds;
     (b) burden Bland-Altman agreement; (c) fragmentation by episode-duration group."""
     names = list(per_by_method)
     c_base, c_prop = STAGE["temporal"][0], STAGE["decoder"][0]
-    col = {n: (c_prop if "BEAT" in n else c_base) for n in set(names) | set(tradeoff)}
-    short = lambda n: "BEAT-AF" if "BEAT" in n else "CNN-GRU"
+    matched = "State loss only"   # CNN-GRU network with the same causal state decoder
+    col = {n: (c_prop if "BEAT" in n else MATCHED_COL if n == matched else c_base) for n in set(names) | set(tradeoff)}
+    short = lambda n: "BEAT-AF" if "BEAT" in n else "CNN-GRU + decoder" if n == matched else "CNN-GRU"
+    mark = lambda n: "s" if "BEAT" in n else "^" if n == matched else "o"
 
-    fig = plt.figure(figsize=(7.16, 2.75), facecolor="white")
-    gs = fig.add_gridspec(1, 3, wspace=0.40, left=0.068, right=0.982, top=0.830, bottom=0.300)
+    fig = plt.figure(figsize=(7.16, 2.9), facecolor="white")
+    gs = fig.add_gridspec(1, 3, wspace=0.40, left=0.068, right=0.982, top=0.830, bottom=0.330)
     ax = [fig.add_subplot(gs[i]) for i in range(3)]
     titles = [("(a)  alarms vs sensitivity", "one marker per decoder threshold; lower is better"),
               ("(b)  burden agreement", "one marker per record; dashed: 95% LoA"),
@@ -449,13 +454,13 @@ def figure3(tradeoff, per_by_method, out=None):
 
     # --- (a) the alarm/sensitivity trade-off, log scale so both clusters are readable
     for name, df in tradeoff.items():
-        ax[0].plot(df.episode_sensitivity, df.fe24, marker="s" if "BEAT" in name else "o", ms=2.6, lw=1.2,
+        ax[0].plot(df.episode_sensitivity, df.fe24, marker=mark(name), ms=2.6, lw=1.2,
                    color=col[name], label=short(name))
     ax[0].set_yscale("log")
     ax[0].set_xlabel("episode sensitivity", fontsize=7.4)
     ax[0].set_ylabel("false episodes / 24 h", fontsize=7.4)
     ax[0].legend(frameon=False, fontsize=6.6, handlelength=1.2, borderaxespad=0.0, loc="upper center",
-                 bbox_to_anchor=(0.5, -0.26), ncol=2, columnspacing=1.4)
+                 bbox_to_anchor=(0.5, -0.26), ncol=1, labelspacing=0.35)
 
     # --- (b) burden agreement; the legend sits under the panel so no point is hidden by it
     handles = []
@@ -485,7 +490,7 @@ def figure3(tradeoff, per_by_method, out=None):
         ax[2].bar(np.arange(len(keys)) + i * width, v, width, color=col[n], edgecolor=col[n], lw=0.8,
                   label=short(n))
         for x, y in zip(np.arange(len(keys)) + i * width, v):
-            ax[2].text(x, y * 1.15, f"{y:.2f}", ha="center", va="bottom", fontsize=5.8, color=INK)
+            ax[2].text(x, y * 1.15, f"{y:.2f}", ha="center", va="bottom", fontsize=5.8 if len(names) < 3 else 4.6, color=INK)
     ax[2].set_yscale("log")
     ax[2].set_xticks(np.arange(len(keys)) + width * (len(names) - 1) / 2)
     ax[2].set_xticklabels([DUR_LABEL.get(k, k) for k in keys], fontsize=5.9)
@@ -493,7 +498,7 @@ def figure3(tradeoff, per_by_method, out=None):
     ax[2].set_ylabel("fragmentation index (log)", fontsize=7.4)
     ax[2].set_ylim(top=max(max(pooled[n][k] for k in keys) for n in names) * 6)
     ax[2].legend(frameon=False, fontsize=6.6, handlelength=1.0, borderaxespad=0.0, loc="upper center",
-                 bbox_to_anchor=(0.5, -0.26), ncol=2, columnspacing=1.4)
+                 bbox_to_anchor=(0.5, -0.26), ncol=1, labelspacing=0.35)
     if out:
         fig.savefig(out)
         fig.savefig(str(out).replace(".pdf", ".png"), dpi=400)
