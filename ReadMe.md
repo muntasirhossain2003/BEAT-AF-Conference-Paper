@@ -1,6 +1,6 @@
 # BEAT-AF
 
-**Boundary- and Episode-Aware Tracking for Reliable Atrial Fibrillation Burden Estimation from Long-Term ECG**
+**Boundary- and Episode-Aware Tracking for Atrial Fibrillation Monitoring from Long-Term ECG**
 
 Code for the six-page IEEE conference paper described in [`idea_main.pdf`](idea_main.pdf). The project scores AF monitoring by **episodes and record-level burden** (onset/offset delay, false episodes per 24 h, fragmentation, merging, burden error), not by independent window classification. The pipeline has these parts:
 
