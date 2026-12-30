@@ -244,12 +244,12 @@ def _targets_axes(fig, gs, cfg, t_s, r, q_on, q_off, onset_s, offset_s, rr_t=Non
         ax1.text(x, y, lab, fontsize=4.7, va=va, ha=ha, color="#4a5563", transform=ax1.get_yaxis_transform())
     ax1.text(0.02, 0.50, "transition", fontsize=4.7, color="#4a5563", transform=ax1.transAxes)
     ax1.set(ylim=(-0.05, 1.05), yticks=[0, 0.5, 1])
-    ax1.set_ylabel("occupancy\n$r_t$  (Eq. 6)", fontsize=5.8, rotation=0, ha="right", va="center", labelpad=2)
+    ax1.set_ylabel("occupancy\n$r_t$  (Eq. 1)", fontsize=5.8, rotation=0, ha="right", va="center", labelpad=2)
 
     # --- one-sided transition targets
     ax2.axvspan(0, b_min, color=AF_C, alpha=0.09, lw=0)
-    ax2.plot(tmin, q_on, color=ACCENT, lw=1.0, label=r"$q^{on}_t$  (Eq. 8)")
-    ax2.plot(tmin, q_off, color="#2f6f9f", lw=1.0, ls="--", label=r"$q^{off}_t$  (Eq. 9)")
+    ax2.plot(tmin, q_on, color=ACCENT, lw=1.0, label=r"$q^{on}_t$  (Eq. 2)")
+    ax2.plot(tmin, q_off, color="#2f6f9f", lw=1.0, ls="--", label=r"$q^{off}_t$")
     d = tc["delta_b_s"] / 60
     ax2.annotate("", (0, 0.52), (d, 0.52), arrowprops=dict(arrowstyle="<->,head_width=0.09", lw=0.6, color=ACCENT))
     ax2.text(d * 1.15, 0.52, rf"$\Delta_b$={tc['delta_b_s']:g} s, $\sigma_b$={tc['sigma_b_s']:g} s",
