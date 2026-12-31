@@ -8,6 +8,8 @@
 \usepackage{textcomp}
 \usepackage{xcolor}
 \usepackage{booktabs}
+\usepackage{url}
+\urlstyle{same}
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 
@@ -80,7 +82,7 @@ AF burden has been studied as an endpoint in its own right: burden estimation fr
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.92\textwidth,trim=0 134 0 62,clip]{figures/fig1a_framework_chat.pdf}
+\includegraphics[width=0.90\textwidth,trim=0 134 0 62,clip]{figures/fig1a_framework_chat.pdf}
 \caption{The BEAT-AF framework. A causal stack of $K=12$ windows of $L=30$\,s (starting configuration) at stride $S=5$\,s is embedded by a residual CNN, summarised by a unidirectional GRU and read out by state, onset and offset heads; after temperature scaling a causal three-state decoder emits episodes, boundaries and burden. Solid arrows: causal path; dashed: optional RR branch. Decoder thresholds are tuned per fold, hence symbolic.}
 \label{fig:framework}
 \end{figure*}
@@ -134,7 +136,7 @@ q^{on}_t=\max_j \mathbb{I}(0\leq t-a_j\leq \Delta_b)\exp\!\left[-\frac{(t-a_j)^2
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=0.90\columnwidth]{figures/fig1b_targets.pdf}
+\includegraphics[width=0.86\columnwidth]{figures/fig1b_targets.pdf}
 \caption{Boundary-aware targets around one annotated episode (LTAFDB record 120, 246\,s). Top: RR tachogram, irregular inside the episode. Middle: soft occupancy target with the stable and transition bands. Bottom: one-sided onset/offset targets, zero before each boundary.}
 \label{fig:targets}
 \end{figure}
@@ -178,7 +180,7 @@ Fig.~\ref{fig:evidence} shows the three measurements that carry this claim. Swee
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.82\textwidth,trim=0 12 0 10,clip]{figures/fig3_episode_evidence.pdf}
+\includegraphics[width=0.80\textwidth,trim=0 12 0 10,clip]{figures/fig3_episode_evidence.pdf}
 \caption{Episode-level comparison across all 84 records, internal out-of-fold LTAFDB. (a) False episodes per 24\,h against episode sensitivity as the decoder threshold is swept. (b) Bland--Altman agreement for record-level burden, with bias and 95\% limits. (c) Fragmentation by reference episode duration. Ordinates in (a) and (c) are logarithmic.}
 \label{fig:evidence}
 \end{figure*}
@@ -218,7 +220,7 @@ Permuting window embeddings within duration-matched blocks at test time preserve
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.68\textwidth,trim=0 20 0 10,clip]{figures/fig2_timeline.pdf}
+\includegraphics[width=0.65\textwidth,trim=0 20 0 10,clip]{figures/fig2_timeline.pdf}
 \caption{Single illustrative record, chosen by the reproducible rule of median improvement in false episodes per 24\,h: reference rhythm, both calibrated probability streams with their decoded episodes, cumulative burden and running error. The baseline decodes 26 episodes, BEAT-AF 9, and both track reference burden within about 2.5\,pp. Results over all records are in Table~\ref{tab:main}.}
 \label{fig:timeline}
 \end{figure*}
@@ -294,6 +296,9 @@ Following the prespecified interpretation rule, gains obtained together with a l
 
 \section{Conclusion}
 BEAT-AF couples boundary-aware targets, burden and topology objectives, and a causal episode decoder into a monitor that cuts false episodes by 93--99\% and fragmentation by 94\% against an encoder-matched baseline with a tuned threshold while preserving window AUROC. Its episode sensitivity is nevertheless below the baselines, and its burden error is no better internally and clearly higher on AFDB. A CNN--GRU with the same decoder performs equally well internally, so the benefit comes from the decoder. Future work should recalibrate the probabilities for new databases and either shorten the decision window towards the sub-15\,s gaps that dominate the reference structure, or state a reference merge tolerance explicitly, so that episode-level AF results become comparable between studies.
+
+\section*{Reproducibility}
+A single scripted pipeline produces all preprocessing, training, decoding, evaluation and figures. The code is available at \url{https://github.com/muntasirhossain2003/BEAT-AF-Conference-Paper}.
 
 \section*{Acknowledgment}
 A large language model was used solely for non-intellectual purposes, as an aid for script editing and formatting. All output was carefully reviewed and approved by the authors, who take full responsibility for the content and accuracy of this paper.
