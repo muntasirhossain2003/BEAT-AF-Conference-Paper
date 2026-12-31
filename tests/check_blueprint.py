@@ -1,6 +1,7 @@
-"""Check the running configuration and code against the values stated in idea_main.pdf."""
+"""Check the running configuration and code against the values stated in docs/study_plan.pdf."""
 import sys, json, inspect
-sys.path.insert(0, r"H:\research\BEAT-AF")
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.utils import load_config, ROOT
 from src.models import experiment as X
 from src.models import network, train
