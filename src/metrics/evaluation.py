@@ -185,7 +185,7 @@ def selection_best(cands, sel):
     if not ok:
         # The floor exists to stop later steps from selecting a detector that simply predicts less.
         # When it is unreachable, it is relaxed one rung at a time to the highest attainable level,
-        # so sensitivity is still protected first (documented in PROTOCOL_REVISION.md).
+        # so sensitivity is still protected first (documented in docs/PROTOCOL_REVISION.md).
         for floor in sel["sens_floor_ladder"]:
             ok = [c for c in cands if sens(c) >= floor]
             if ok:
