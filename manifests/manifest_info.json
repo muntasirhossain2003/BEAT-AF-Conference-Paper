@@ -1,0 +1,13 @@
+{
+  "manifest_sha256": "e952765d12e7aee45af03459db0196de54afe21c902823e8fb1a315826af9b84",
+  "environment": {
+    "python": "3.12.0 (tags/v3.12.0:0fb18b0, Oct  2 2023, 13:03:39) [MSC v.1935 64 bit (AMD64)]",
+    "numpy": "1.26.4",
+    "scipy": "1.16.1",
+    "wfdb": "4.3.1",
+    "os": "Windows-11-10.0.26200-SP0",
+    "torch": "2.7.1+cu118",
+    "cuda": "11.8",
+    "gpu": "NVIDIA GeForce RTX 3060 Ti"
+  }
+}
