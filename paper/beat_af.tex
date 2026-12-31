@@ -11,14 +11,25 @@
 \def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
     T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
 
+% ICEEICT 2027: conference name at the top left and copyright code at the bottom of page 1
+\usepackage{eso-pic}
+\AddToShipoutPictureBG*{%
+  \AtPageUpperLeft{\put(\LenToUnit{1in+\hoffset+\oddsidemargin},-55){\parbox[b]{\textwidth}{\normalfont\fontsize{10}{11.2}\selectfont
+    2027 7th International Conference on Electrical Engineering and Information \& Communication Technology (ICEEICT)\\
+    Military Institute of Science and Technology (MIST), Dhaka-1216, Bangladesh}}}%
+  \AtPageLowerLeft{\put(\LenToUnit{1in+\hoffset+\oddsidemargin},41){\normalfont\fontsize{9}{10}\selectfont
+    979-8-3195-1436-3/27/\$31.00 \textcopyright 2027 IEEE}}}
+\def\IEEEtitletopspaceextra{18pt}
+\IEEEaftertitletext{\vspace{-1.6\baselineskip}}
+
 \begin{document}
 
 \title{BEAT-AF: Boundary- and Episode-Aware Tracking\\ for Atrial Fibrillation Monitoring\\ from Long-Term ECG}
 
 \author{\IEEEauthorblockN{Rafsan Jany}
-\IEEEauthorblockA{\textit{University of Science and Technology (UST)}\\
-\textit{Digital Health Research Division,}\\
+\IEEEauthorblockA{\textit{Digital Health Research Division}\\
 \textit{Korea Institute of Oriental Medicine}\\
+\textit{University of Science and Technology (UST)}\\
 Daejeon, Republic of Korea\\
 rafsanjany@ust.ac.kr}
 \and
@@ -285,7 +296,7 @@ Following the prespecified interpretation rule, gains obtained together with a l
 BEAT-AF couples boundary-aware targets, burden and topology objectives, and a causal episode decoder into a monitor that cuts false episodes by 93--99\% and fragmentation by 94\% against an encoder-matched baseline with a tuned threshold while preserving window AUROC. Its episode sensitivity is nevertheless below the baselines, and its burden error is no better internally and clearly higher on AFDB. A CNN--GRU with the same decoder performs equally well internally, so the benefit comes from the decoder. Future work should recalibrate the probabilities for new databases and either shorten the decision window towards the sub-15\,s gaps that dominate the reference structure, or state a reference merge tolerance explicitly, so that episode-level AF results become comparable between studies.
 
 \section*{Acknowledgment}
-A large language model was used as a writing aid in preparing this manuscript. All content was reviewed and verified by the authors, who take full responsibility for the accuracy of the work reported here.
+A large language model was used solely for non-intellectual purposes, as an aid for language editing, formatting and code preparation. All output was carefully reviewed and approved by the authors, who take full responsibility for the content and accuracy of this paper.
 
 \begin{thebibliography}{00}
 \bibitem{vangelder2024} I. C. Van Gelder \textit{et al.}, ``2024 ESC guidelines for the management of atrial fibrillation,'' \textit{Eur. Heart J.}, vol. 45, 2024.
