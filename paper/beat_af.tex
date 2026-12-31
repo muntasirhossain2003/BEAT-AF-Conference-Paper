@@ -49,39 +49,39 @@ atrial fibrillation, AF burden, episode tracking, causal processing, long-term E
 \section{Introduction}
 Atrial fibrillation is a sustained arrhythmia associated with thromboembolic and cardiovascular risk, and contemporary guidelines distinguish not only the presence of AF but also the duration and temporal pattern of device-detected atrial arrhythmia when interpreting clinical relevance \cite{vangelder2024}. Continuous monitoring therefore demands quantities that a per-window rhythm label does not provide: when an episode begins and ends, how many distinct episodes occurred, and what fraction of valid monitoring time was spent in AF.
 
-Most automated AF studies, from RR-irregularity and entropy detectors to deep and interpretable ECG models, formulate the task as classification of independent windows \cite{moody1983,lake2011,andersen2019,mousavi2020,sathi2024,sathi2025}. Strong window-level performance, however, does not guarantee that the predicted windows assemble into correct episodes. A few alternating errors inside a long AF interval barely change the window $F_1$-score but create several spurious onsets and offsets, and isolated false-positive windows during a day of sinus rhythm can generate an unacceptable number of clinical alarms without visibly harming AUROC.
+Most automated AF studies, from RR-irregularity and entropy detectors to deep and interpretable ECG models, formulate the task as classification of independent windows \cite{moody1983,lake2011,andersen2019,mousavi2020,sathi2024,sathi2025}. Strong window-level performance, however, does not guarantee that the predicted windows assemble into correct episodes. A handful of alternating errors inside a long AF interval can leave the window $F_1$-score almost unchanged while producing several spurious onset and offset events, and isolated false-positive windows during a day of sinus rhythm can generate an unacceptable number of clinical alarms without visibly harming AUROC.
 
 This paper changes the unit of analysis from the window to the episode and the complete record. Our contributions are:
 
 \begin{enumerate}
 \item \textbf{An episode-centred evaluation protocol.} One-to-one temporal matching, false episodes per 24\,h, fragmentation \emph{and} merging, onset/offset delay, record-level burden error and uncertain-state coverage, with window metrics retained only as secondary outcomes.
-\item \textbf{A causal tracking framework with a controlled attribution.} A window encoder, a recurrent temporal model with transition heads, a joint boundary--burden--topology objective and a causal finite-state decoder. A decoder-matched baseline shows that the decoder, not the objective, carries the gain.
+\item \textbf{A causal boundary--burden--topology framework.} A window encoder, a unidirectional recurrent temporal model, explicit transition heads, and a causal finite-state decoder, trained with a joint objective and evaluated under a locked protocol. A decoder-matched baseline shows that the decoder, not the objective, carries the gain.
 \item \textbf{A measurement of how the scoring rule shapes episode metrics.} We quantify the short-gap structure of the reference annotations and show how window length, decision threshold and gap tolerance change episode sensitivity.
 \end{enumerate}
 
 \section{Related Work}
 RR-interval irregularity remains a strong AF cue \cite{moody1983,lake2011}, convolutional and recurrent networks then improved segment-level discrimination \cite{andersen2019,mousavi2020}, the 2017 PhysioNet/CinC Challenge accelerated short single-lead classification with recording-level scoring \cite{clifford2017}, and interpretable and federated models have recently addressed multi-class diagnosis from the ECG \cite{sathi2024,sathi2025}.
 
-AF burden has been studied as an endpoint in its own right: burden estimation from beat-to-beat intervals with external validation on long-term recordings \cite{chocron2021}, and later directly from the raw ECG \cite{benmoshe2023}. Onset and offset detection from dynamic recordings has also been reported \cite{hu2023}. Here, boundary learning, fragmentation \emph{and} merging, causal decoding, burden and false episodes per day are evaluated together on public data.
+AF burden has been studied as an endpoint in its own right: burden estimation from beat-to-beat intervals with external validation on long-term recordings \cite{chocron2021}, and later directly from the raw ECG \cite{benmoshe2023}. Onset and offset detection from dynamic recordings has also been reported \cite{hu2023}. What remains missing, and what we contribute, is a compact public-data formulation in which boundary learning, episode-count preservation, fragmentation \emph{and} merging control, causal decoding, record-level burden, false episodes per monitoring day and external validation are treated as one problem.
 
 \section{Materials and Methods}
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.96\textwidth,trim=0 134 0 62,clip]{figures/fig1a_framework_chat.pdf}
-\caption{The BEAT-AF framework. A causal stack of $K$ windows of length $L$ at stride $S=5$\,s is embedded by a residual CNN, summarised by a unidirectional GRU and read out by state, onset and offset heads; after temperature scaling a causal three-state decoder emits episodes, boundaries and burden. Dashed: optional RR branch. The window settings drawn are the starting configuration; selected values are given in the text.}
+\includegraphics[width=0.92\textwidth,trim=0 134 0 62,clip]{figures/fig1a_framework_chat.pdf}
+\caption{The BEAT-AF framework. A causal stack of $K$ windows of length $L$ at stride $S=5$\,s is embedded by a residual CNN, summarised by a unidirectional GRU and read out by state, onset and offset heads; after temperature scaling a causal three-state decoder emits episodes, boundaries and burden. Solid arrows: causal path; dashed: optional RR branch. The window settings drawn are the starting configuration; selected values are given in the text.}
 \label{fig:framework}
 \end{figure*}
 
 \subsection{Problem formulation and the failure modes it targets}
-Let a recording be a continuous two-lead ECG with an accompanying validity mask. At every decision time $t$ the system must output an AF occupancy estimate that is a function of samples at or before $t$ only; from that stream it must emit episodes with onsets and offsets, and a record-level AF burden, defined as the fraction of \emph{valid} monitored time spent in AF.
+Let a recording be a continuous two-lead ECG with an accompanying validity mask. At every decision time $t$ the system must output an AF occupancy estimate that is a function of samples at or before $t$ only; from that stream it must emit a list of episodes with explicit onsets and offsets, and a record-level AF burden, defined as the fraction of \emph{valid} monitored time spent in AF.
 
-The same window confusion matrix is compatible with very different monitoring behaviour, because two adjacent errors inside an episode leave it whole while two separated errors split it into three. Four failure modes follow, each measured here: (i) \emph{boundary error} in onset and offset times; (ii) \emph{fragmentation and merging} of episodes; (iii) \emph{burden distortion} at comparable $F_1$-scores; and (iv) \emph{alarm burden} from isolated false-positive windows during sinus rhythm.
+This matters because a fixed window confusion matrix is compatible with very different monitoring behaviour. Four failure modes follow, each measured explicitly here: (i) \emph{boundary error}, onset and offset delays that aggregate window metrics hide; (ii) \emph{fragmentation and merging}, one true episode becoming several predictions or several episodes collapsing into one; (iii) \emph{burden distortion}, comparable $F_1$-scores coexisting with materially different record-level burden errors; and (iv) \emph{alarm burden}, isolated false-positive windows generating clinically disruptive false episodes across a day of sinus rhythm.
 
-Our hypothesis is that joint boundary, burden and topology constraints followed by a causal episode decoder can reduce these failures without materially degrading window-level discrimination. The primary comparison holds the window encoder approximately constant, so any difference is attributable to the objectives and the decoder rather than to capacity. A second, decoder-matched baseline then separates those two sources. Fig.~\ref{fig:framework} summarises the pipeline; every dataset role below is fixed in advance of any external evaluation.
+Our hypothesis is that a detector trained only for window discrimination does not necessarily preserve episode boundaries, episode count or record-level burden, and that joint boundary, burden and topology constraints followed by a causal episode decoder can reduce these failures without materially degrading window-level discrimination. The design is deliberately lightweight: the primary comparison holds the window encoder approximately constant, so any difference is attributable to the episode-aware objectives and the decoder rather than to capacity. A second, decoder-matched baseline then separates the objectives from the decoder. Fig.~\ref{fig:framework} summarises the pipeline; every dataset role below is fixed in advance of any external evaluation.
 
 \subsection{Datasets and annotation mapping}
-Development used the Long-Term AF Database (LTAFDB, 84 records, two leads, 128\,Hz); the MIT-BIH AF Database (AFDB, 23 records with waveforms, 250\,Hz) served as a locked external test without any adaptation, and the MIT-BIH Normal Sinus Rhythm Database (NSRDB, 18 records) as a locked false-episode stress test \cite{goldberger2000,moody2008ltafdb,moody2000afdb,moody1999nsrdb}. Rhythm annotations were converted to a common interval representation: AFIB maps to 1, the named non-AF rhythms to 0, and atrial flutter, junctional rhythm and undefined intervals are excluded from the primary loss and from all primary denominators. Table~\ref{tab:audit} is generated from the immutable analysis manifest.
+Development used the Long-Term AF Database (LTAFDB, 84 records, two leads, 128\,Hz); the MIT-BIH AF Database (AFDB, 23 records with waveforms, 250\,Hz) served as a locked external test, and the MIT-BIH Normal Sinus Rhythm Database (NSRDB, 18 records) as a locked false-episode stress test \cite{goldberger2000,moody2008ltafdb,moody2000afdb,moody1999nsrdb}. Rhythm annotations were converted to a common interval representation: AFIB maps to 1, the named non-AF rhythms to 0, and atrial flutter, junctional rhythm and undefined intervals are excluded from the primary loss and from all primary denominators. Table~\ref{tab:audit} is generated from the immutable analysis manifest.
 
 \begin{table}[!t]
 \caption{Dataset audit, generated from the analysis manifest}
@@ -121,7 +121,7 @@ q^{on}_t=\max_j \mathbb{I}(0\leq t-a_j\leq \Delta_b)\exp\!\left[-\frac{(t-a_j)^2
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{figures/fig1b_targets.pdf}
+\includegraphics[width=0.92\columnwidth]{figures/fig1b_targets.pdf}
 \caption{Boundary-aware targets around one annotated episode (LTAFDB record 120, 246\,s). Top: RR tachogram, irregular inside the episode. Middle: soft occupancy target with the stable and transition bands. Bottom: one-sided onset/offset targets, zero before each boundary.}
 \label{fig:targets}
 \end{figure}
@@ -147,7 +147,7 @@ s_t=\alpha s_{t-S}+(1-\alpha)\,\mathrm{logit}(p^{cal}_t),
 and confirms an onset when $g^{on}_t=\beta\sigma(s_t)+(1-\beta)p^{on}_t\geq\theta_{on}$ for $K_{on}$ consecutive decisions, with the symmetric rule for offsets. The transition time may be backdated only to the first decision of the successful run and never earlier. Episodes shorter than $D_{min}$ may be suppressed and gaps shorter than $G_{merge}$ merged; both are decoder hyperparameters tuned on validation probability sequences only.
 
 \subsection{Protocol and metrics}
-Five-fold nested cross-validation on LTAFDB treated each record as one subject group, stratified by AF-burden and episode-count quartiles. Within every outer fold, a staged search over the prespecified candidate grid selected the configuration; calibration and decoder settings were fitted on inner-validation streams; and the model was refitted on all outer-training records. Folds were identical across methods, and the selected configuration was run with three seeds. The search selected $L=10$\,s in three folds and $L=30$\,s in two, with $K$ between 6 and 24. After internal evaluation the configuration was locked ($L=10$\,s, $K=6$), the model retrained on all LTAFDB records, and AFDB and NSRDB evaluated under it.
+Five-fold nested cross-validation on LTAFDB treated each record as one subject group, stratified by AF-burden and episode-count quartiles. Within every outer fold, a staged search over the prespecified candidate grid selected the configuration; calibration and decoder settings were fitted on inner-validation streams; and the model was refitted on all outer-training records. Fold membership was identical across all methods, and three optimisation seeds were used for the selected configuration. The search selected $L=10$\,s in three folds and $L=30$\,s in two, with $K$ between 6 and 24. After internal evaluation the configuration was locked ($L=10$\,s, $K=6$), the model retrained on all LTAFDB records, and AFDB and NSRDB evaluated under it.
 
 Two CNN--GRU comparators share the encoder and fold configuration of BEAT-AF but are trained with $\mathcal{L}_{state}$ only. The first applies a tuned threshold. The second, \emph{CNN--GRU + decoder}, applies the same causal decoder, tuned with the same grid and selection rule. Its internal results come from the prespecified ablation. Its external decoder was added after peer review and tuned on out-of-fold LTAFDB streams only, so its external results are post hoc.
 
@@ -155,19 +155,19 @@ Episodes were matched one-to-one by maximising total temporal intersection-over-
 
 \section{Results}
 \subsection{Main performance}
-Table~\ref{tab:main} reports the internal out-of-fold and locked external results. Against the CNN--GRU with a tuned threshold, BEAT-AF reduced $\mathrm{FE}_{24}$ by 93\% internally and 99\% externally and internal fragmentation by 94\%, with similar AUROC. The paired internal differences are $-83.4$ false episodes per 24\,h ($[-123.7,-50.6]$, Holm $p<10^{-8}$) and $-1.59$ fragmentation ($[-3.45,-0.72]$, Holm $p<10^{-6}$).
+Table~\ref{tab:main} reports the internal out-of-fold and locked external results. Against the CNN--GRU with a tuned threshold, BEAT-AF reduced $\mathrm{FE}_{24}$ by 93\% internally and 99\% externally, reduced fragmentation by 94\%, and raised external episode precision from 0.07 to 0.79, while window AUROC was preserved. Paired record-level bootstrap gives $-83.4$ false episodes per 24\,h ($[-123.7,-50.6]$, Holm $p<10^{-8}$) and $-1.59$ fragmentation ($[-3.45,-0.72]$, Holm $p<10^{-6}$); the burden difference, $-0.38$\,pp ($[-3.94,3.80]$), is not significant.
 
-\textbf{Costs.} Episode sensitivity fell from 0.34 to 0.14 internally and from 0.67 to 0.30 externally, and internal merging rose from 0.17 to 2.10. The loss is concentrated in short episodes: BEAT-AF detects 0.026 of 30--60\,s episodes against 0.320 for the baseline, but 0.406 of episodes longer than 30 minutes against 0.460. This is partly by design, since the tuned minimum duration $D_{min}$ was at least 60\,s in every fold. The decoder leaves 0.5\% of decisions uncertain (coverage 0.995).
+\textbf{Costs.} Episode sensitivity fell from 0.34 to 0.14 internally and from 0.67 to 0.30 externally, and internal merging rose from 0.17 to 2.10. That loss is concentrated in short episodes: stratified by reference duration, BEAT-AF detects 0.026 of 30--60\,s episodes against 0.320 for the baseline, but 0.406 of episodes longer than 30 minutes against 0.460, so the alarm reduction is bought largely by giving up the shortest episodes. This is partly by design, since the tuned minimum duration $D_{min}$ was at least 60\,s in every fold. The decoder leaves 0.5\% of decisions in the uncertain state (coverage 0.995).
 
-\textbf{Burden.} The internal burden difference is not significant ($-0.38$\,pp, $[-3.94,3.80]$). On AFDB the burden MAE rose by 12.9\,pp ($[5.3,22.2]$, Holm $p<10^{-3}$) and window $F_1$ fell from 0.83 to 0.59 although AUROC was similar (0.962 versus 0.965). Window $F_1$ is computed before decoding, and the burden bias is $-28.6$\,pp, so the pattern is consistent with calibrated probabilities that are too low on the new database rather than with lost discrimination. BEAT-AF therefore does not provide reliable burden estimates on AFDB.
+\textbf{Burden.} On AFDB the burden MAE rose by 12.9\,pp ($[5.3,22.2]$, Holm $p<10^{-3}$) and window $F_1$ fell from 0.83 to 0.59 although AUROC was similar (0.962 versus 0.965). Window $F_1$ is computed before decoding, and the burden bias is $-28.6$\,pp, so the pattern is consistent with calibrated probabilities that are too low on the new database rather than with lost discrimination. BEAT-AF therefore does not provide reliable burden estimates on AFDB.
 
-\textbf{Decoder-matched baseline.} With the same decoder, the CNN--GRU is indistinguishable from BEAT-AF internally: BEAT-AF minus CNN--GRU + decoder is $+1.0$ false episodes per 24\,h ($[-1.7,4.2]$), $+0.04$ fragmentation ($[-0.01,0.11]$) and $-0.08$\,pp burden MAE ($[-3.6,4.1]$), all with Holm $p=1$. On AFDB, BEAT-AF gives fewer false episodes (1.9 versus 9.2; $[-14.8,-1.1]$, Holm $p=0.11$) but lower sensitivity (0.30 versus 0.46) and a higher burden MAE (28.6 versus 11.0\,pp; difference $[7.9,28.0]$, Holm $p=0.011$). The auxiliary objectives thus give a more conservative detector, not a better one.
+\textbf{Decoder-matched baseline.} With the same decoder, the CNN--GRU is indistinguishable from BEAT-AF internally: BEAT-AF minus CNN--GRU + decoder is $+1.0$ false episodes per 24\,h ($[-1.7,4.2]$), $+0.04$ fragmentation ($[-0.01,0.11]$) and $-0.08$\,pp burden MAE ($[-3.6,4.1]$), all with Holm $p=1$. On AFDB, BEAT-AF gives fewer false episodes (1.9 versus 9.2; $[-14.8,-1.1]$, Holm $p=0.11$) but lower sensitivity (0.30 versus 0.46) and a higher burden MAE (28.6 versus 11.0\,pp; difference $[7.9,28.0]$, Holm $p=0.011$). The auxiliary objectives thus make the detector more conservative, not better.
 
 Fig.~\ref{fig:evidence} shows the same picture: the two decoder-based methods lie close together and far from the thresholded baseline (a), burden agreement is similar for all three (b), and fragmentation drops at every duration once the decoder is used (c).
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.92\textwidth,trim=0 12 0 10,clip]{figures/fig3_episode_evidence.pdf}
+\includegraphics[width=0.82\textwidth,trim=0 12 0 10,clip]{figures/fig3_episode_evidence.pdf}
 \caption{Episode-level comparison across all 84 records, internal out-of-fold LTAFDB. (a) False episodes per 24\,h against episode sensitivity as the decoder threshold is swept. (b) Bland--Altman agreement for record-level burden, with bias and 95\% limits. (c) Fragmentation by reference episode duration. Ordinates in (a) and (c) are logarithmic.}
 \label{fig:evidence}
 \end{figure*}
@@ -200,30 +200,30 @@ Burden MAE (pp) & 8.15 & 7.85 & \textbf{7.77} & 15.69 & \textbf{11.05} & 28.58 \
 \end{table}
 
 \subsection{False-alarm stress test}
-On 431 hours of normal sinus rhythm BEAT-AF produced a median of 0.00 false episodes per day (95\% bootstrap upper bound 0.00), with false episodes in 2 of 18 records. The medians were 0.97 (upper bound 4.0; 10 of 18 records) for the CNN--GRU + decoder, 4.91 for ordinary hysteresis, 13.79 for the thresholded CNN--GRU, 43.23 for the independent CNN and 1182.74 for the RR-rule baseline.
+On 431 hours of normal sinus rhythm BEAT-AF produced a median of $0.00$ false episodes per day (95\% bootstrap upper bound $0.00$), with false episodes in 2 of 18 records, against 0.97 (10 of 18) for the CNN--GRU + decoder, 13.79 for the CNN--GRU and median filter baselines, 43.23 for the independent CNN and 1182.74 for the RR-rule baseline.
 
 \subsection{Falsification tests}
-Permuting window embeddings within duration-matched blocks at test time preserves window-level class prevalence but destroys episode continuity; it reduced episode sensitivity from 0.142 to 0.046 and inflated onset and offset errors from about 28\,s to 143 and 179\,s, confirming that the temporal model exploits genuine continuity. With thresholds adjusted on validation data so that both methods reach closely matched window $F_1$ (0.923 versus 0.931), the baseline still emitted 81.4 false episodes per 24\,h with fragmentation 0.879, whereas BEAT-AF emitted 12.0 with fragmentation 0.189: equal window performance, very different monitoring behaviour. Fig.~\ref{fig:timeline} illustrates this on one record.
+Permuting window embeddings within duration-matched blocks at test time preserves window-level class prevalence but destroys episode continuity; it reduced episode sensitivity from 0.142 to 0.046 and inflated onset and offset errors from about 28\,s to 143 and 179\,s, confirming that the temporal model exploits genuine continuity. With thresholds adjusted on validation data so that both methods reach closely matched window $F_1$ (0.923 versus 0.931), the baseline still emitted 81.4 false episodes per 24\,h with fragmentation 0.879, whereas BEAT-AF emitted 12.0 with fragmentation 0.189: equal window performance, very different monitoring behaviour. Fig.~\ref{fig:timeline} shows what that difference looks like on a single record.
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.78\textwidth]{figures/fig2_timeline.pdf}
+\includegraphics[width=0.70\textwidth]{figures/fig2_timeline.pdf}
 \caption{Illustration on a single record, chosen by a fixed rule (median improvement in false episodes per 24\,h); results over all records are in Table~\ref{tab:main} and Fig.~\ref{fig:evidence}. Shown: reference rhythm, both calibrated probability streams with their decoded episodes, cumulative burden and running error. The baseline decodes 26 episodes, BEAT-AF 9, and both track reference burden within about 2.5\,pp.}
 \label{fig:timeline}
 \end{figure*}
 
 \subsection{Ablations}
-Table~\ref{tab:ablation} tests which component earns the contribution, each variant carrying its own inner-validation decoder tuning. Exactly one effect exceeds run-to-run variation: removing the causal decoder costs roughly twenty times the full model's $\mathrm{FE}_{24}$ and fragmentation, far outside its seed range, whereas every loss ablation falls inside that range. The boundary, burden and topology terms are therefore not supported as sources of improvement, and we attribute the result to causal decoding. The variant with the lowest $\mathrm{FE}_{24}$ fuses the RR branch with oracle R-peaks, which suggests that QRS detection limits the RR pathway.
+Table~\ref{tab:ablation} tests which component earns the contribution, each variant carrying its own inner-validation decoder tuning. Exactly one effect exceeds run-to-run variation: removing the causal decoder costs roughly twenty times the full model's $\mathrm{FE}_{24}$ and fragmentation, far outside its seed range, whereas every loss ablation falls inside that range. The boundary, burden and topology terms are not supported as sources of improvement. We therefore claim causal decoding, not the auxiliary objectives, as the component that carries the result. The best variant fuses the RR branch with oracle R-peaks, indicating that QRS-detection robustness rather than classifier capacity limits the RR pathway.
 
 \begin{table}[!t]
-\caption{Compact ablation, internal out-of-fold LTAFDB, seed 0, grouped by the component removed. Burden: MAE in pp. Only the decoder removal leaves the full model's three-seed range, italicised below it. Oracle R-peaks are not deployable. $^{*}$Identical to CNN--GRU + decoder}
+\caption{Compact ablation, internal out-of-fold LTAFDB, seed 0, grouped by the component removed. Only the decoder removal leaves the full model's three-seed range, italicised below it. Oracle R-peaks are an upper bound, not a deployable system. $^{*}$Identical to CNN--GRU + decoder}
 \label{tab:ablation}
 \centering
 \footnotesize
 \setlength{\tabcolsep}{2.5pt}
 \begin{tabular}{lrrrr}
 \toprule
-Variant & Sens. & $\mathrm{FE}_{24}$ & Frag. & Burden \\
+Variant & Ep.\ sens. & $\mathrm{FE}_{24}$ & Frag. & Burden (pp) \\
 \midrule
 BEAT-AF (full) & 0.142 & 6.5 & 0.108 & 7.77 \\
 \textit{\quad seed range} & & \textit{2.6--6.5} & \textit{0.018--0.108} & \\
@@ -232,7 +232,7 @@ BEAT-AF (full) & 0.142 & 6.5 & 0.108 & 7.77 \\
 No transition & 0.128 & 3.7 & 0.070 & 7.92 \\
 No burden & 0.144 & 3.8 & 0.072 & 8.22 \\
 No topology & 0.148 & 3.4 & 0.061 & 7.87 \\
-All four$^{*}$ & 0.151 & 5.5 & 0.072 & 7.85 \\
+All four removed$^{*}$ & 0.151 & 5.5 & 0.072 & 7.85 \\
 \addlinespace
 \multicolumn{5}{l}{\textit{Causal decoder removed}} \\
 No decoder & 0.293 & \textbf{119.2} & \textbf{2.043} & 7.05 \\
@@ -245,7 +245,7 @@ Fused, oracle R-peaks & 0.145 & 2.3 & 0.029 & 6.09 \\
 \end{table}
 
 \subsection{Dependence on the scoring rule}
-The reference annotations contain many very short gaps. Of the 6082 non-AF gaps between consecutive annotated AF intervals, 64\% are shorter than 15\,s, and within those the reference occupancy $r_t$ at $L=30$\,s only falls to a median of 0.75.
+The reference annotations contain many very short gaps. Of the 6082 non-AF gaps separating consecutive annotated AF intervals, 64\% are shorter than 15\,s, and for those the reference occupancy at $L=30$\,s only falls to 0.75 (median).
 
 To see how much this matters, we scored an \emph{oracle-occupancy reference}, which thresholds $r_t$ itself. At a threshold of 0.5 and over all 84 records, its episode sensitivity is 0.538, 0.274 and 0.156 for $L=10$, 30 and 60\,s. This is a reference point, not an upper bound. At the window lengths selected per fold it is 0.436, but it ranges from 0.328 to 0.800 as the threshold moves from 0.3 to 0.9, and the thresholded CNN--GRU exceeds it in the 30\,s folds (0.365 versus 0.290).
 
@@ -273,16 +273,18 @@ Oracle reference (0.5) & 0.436 & 0.839 & 2.8 & 0.784 & 0.528 & 8.1 \\
 \end{table}
 
 \section{Discussion}
-The prespecified decision rule, which compares BEAT-AF with the thresholded CNN--GRU, returns \emph{partial support}. Window discrimination, fragmentation, boundary localisation and statistical support are met internally and externally, together with the NSRDB stress test. Episode sensitivity, the absolute target of $\leq1.0$ false episodes per 24\,h, and burden MAE are missed.
+The prespecified decision rule, which compares BEAT-AF with the thresholded CNN--GRU, returns \emph{partial support}. Four of the eight go/no-go outcomes are met internally and externally: window discrimination preservation, fragmentation reduction, boundary localisation and statistical support, together with the NSRDB stress test. Three are missed: episode sensitivity, the absolute false-episode target of $\leq1.0$ per 24\,h, and burden MAE.
 
-Two conclusions follow. First, a causal episode decoder cuts false episodes by more than an order of magnitude at similar window-level discrimination, and it does so for a plain CNN--GRU as well as for BEAT-AF. The auxiliary objectives add no measurable internal gain, and externally they trade sensitivity and burden accuracy for fewer alarms. Following the prespecified interpretation rule, we describe the gain as a smoothing trade-off, paid for with merging and missed short episodes. Second, episode sensitivity should be read with the window length, matching threshold and gap tolerance used, because each changes it substantially.
+Two conclusions follow. First, a causal episode decoder cuts false episodes by more than an order of magnitude at similar window-level discrimination, and it does so for a plain CNN--GRU as well as for BEAT-AF. The auxiliary objectives add no measurable internal gain, and externally they trade sensitivity and burden accuracy for fewer alarms. Second, episode sensitivity should be read with the window length, matching threshold and gap tolerance used, because each changes it substantially.
+
+Following the prespecified interpretation rule, gains obtained together with a loss of short-episode sensitivity are a smoothing trade-off rather than an episode-aware advance, and we adopt that description.
 
 \textbf{Relation to published methods.} Published values give context, not a ranking, because the data, windows and scoring differ. ArNet reported a median (interquartile range) absolute burden error of 2.7 (1.1--14.7)\,pp on LTAFDB as an unseen database \cite{chocron2021}. Our cross-validated values on LTAFDB, which was also our training database, are 1.0 (0.1--5.3) for BEAT-AF and 0.6 (0.1--5.8) for the CNN--GRU + decoder. On the unseen AFDB they are 3.8 (1.0--58.0) and 1.7 (0.2--4.2). ArNet-ECG reported 0.41 (0.03--2.45) on held-out patients of its own cohort \cite{benmoshe2023}. For boundaries, Hu \textit{et al.} detected 64.0\% of onsets and 60.1\% of offsets on LTAFDB, and 91.2\% and 79.7\% on AFDB, within $\pm3$ beats \cite{hu2023}. That criterion is not comparable with our IoU matching of whole episodes.
 
-\textbf{Limitations.} All datasets are retrospective and old; LTAFDB and AFDB hold selected subjects with known AF, not a screening population; annotations, acquisition systems, sampling rates and leads differ across databases; the external sample is modest though the recordings are long; episode boundaries are annotations, not physiological instants; Holter data do not establish performance on modern wearables; and duration and matching thresholds influence every event metric. The external databases had already been evaluated once in an earlier run with a defective selection rule. The rule was corrected from internal diagnostics only, but AFDB and NSRDB are not strictly untouched, so we do not claim a zero-shot result. The comparison of loss terms uses one seed per variant, and the decoder-matched external and gap-tolerance analyses are post hoc. No clinical decision is validated by this study.
+\textbf{Limitations.} All datasets are retrospective and old; LTAFDB and AFDB hold selected subjects with known AF, not a screening population; annotations, acquisition systems, sampling rates and leads differ across databases; the external sample is modest though the recordings are long; episode boundaries are annotations, not physiological instants; Holter data do not establish performance on modern wearables; and duration thresholds and matching tolerances influence every event metric. The external databases had already been evaluated once in an earlier run with a defective selection rule. The rule was corrected from internal diagnostics only, but AFDB and NSRDB are not strictly untouched, so we do not claim a zero-shot result. The comparison of loss terms uses one seed per variant, and the decoder-matched external and gap-tolerance analyses are post hoc. No clinical decision is validated by this study.
 
 \section{Conclusion}
-BEAT-AF couples boundary-aware targets, burden and topology objectives, and a causal episode decoder. Against an encoder-matched CNN--GRU with a tuned threshold it cuts false episodes by 93--99\% at similar AUROC, but with lower episode sensitivity, no internal gain in burden error and a clearly higher burden error on AFDB. A CNN--GRU with the same decoder performs equally well internally, so the benefit comes from causal episode decoding rather than from the auxiliary objectives. Reliable burden estimation across databases remains an open goal; the next steps are recalibration for new databases and an explicit gap tolerance for comparing studies.
+BEAT-AF couples boundary-aware targets, burden and topology objectives, and a causal episode decoder into a monitor that cuts false episodes by 93--99\% and fragmentation by 94\% against an encoder-matched baseline with a tuned threshold, at similar AUROC. This comes with lower episode sensitivity, no internal gain in burden error and a clearly higher burden error on AFDB. A CNN--GRU with the same decoder performs equally well internally, so the benefit comes from causal episode decoding rather than from the auxiliary objectives. Reliable burden estimation across databases remains an open goal; the next steps are recalibration for new databases and an explicit gap tolerance for comparing studies.
 
 \section*{Acknowledgment}
 A large language model was used as a writing aid in preparing this manuscript. All content was reviewed and verified by the authors, who take full responsibility for the accuracy of the work reported here.
