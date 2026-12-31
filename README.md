@@ -1,6 +1,6 @@
 # BEAT-AF
 
-**BEAT-AF: Boundary- and Episode-Aware Tracking for Atrial Fibrillation Monitoring from Long-Term ECG**
+**BEAT-AF: Boundary and Episode-Aware Tracking for Atrial Fibrillation Monitoring from Long-Term ECG**
 
 Rafsan Jany, Muntasir Hossain, Maisha Rahman
 
@@ -114,7 +114,7 @@ The datasets are retrospective and small in number of subjects, and the external
 ```bibtex
 @unpublished{jany2027beataf,
   author = {Jany, Rafsan and Hossain, Muntasir and Rahman, Maisha},
-  title  = {{BEAT-AF}: Boundary- and Episode-Aware Tracking for Atrial Fibrillation Monitoring from Long-Term {ECG}},
+  title  = {{BEAT-AF}: Boundary and Episode-Aware Tracking for Atrial Fibrillation Monitoring from Long-Term {ECG}},
   note   = {Submitted to the 2027 7th International Conference on Electrical Engineering and Information \& Communication Technology (ICEEICT)},
   year   = {2027}
 }
