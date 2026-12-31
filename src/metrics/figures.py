@@ -8,7 +8,7 @@ from matplotlib.patches import Ellipse, FancyBboxPatch
 
 from src.metrics import evaluation as E
 
-plt.rcParams.update({"font.size": 8, "axes.spines.top": False, "axes.spines.right": False, "savefig.dpi": 300})
+plt.rcParams.update({"font.size": 8, "axes.spines.top": False, "axes.spines.right": False, "savefig.dpi": 300, "pdf.fonttype": 42})
 
 
 def label_alignment_check(store, n=20, seed=0, out=None):
